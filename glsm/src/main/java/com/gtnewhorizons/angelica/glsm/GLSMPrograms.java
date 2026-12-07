@@ -170,6 +170,16 @@ public final class GLSMPrograms {
     public static void glUniform4(int location, float[] values) { rejectExitCapture(); RENDER_BACKEND.uniform4fv(location, values); }
 
     public static void glLinkProgram(int program) {
+        glLinkProgramBegin(program);
+        glLinkProgramFinish(program);
+    }
+
+    /**
+     * First half of {@link #glLinkProgram}: everything up to and including the raw GL link call, with no status or
+     * uniform-location query, so a driver with parallel shader compile can keep linking in the background. Must be
+     * followed by {@link #glLinkProgramFinish} on the same thread before the program is used.
+     */
+    public static void glLinkProgramBegin(int program) {
         rejectExitCapture();
         if (ShaderManager.isEnabled()) {
             generateVertexShaderIfNeeded(program);
@@ -178,6 +188,11 @@ public final class GLSMPrograms {
             ProgramBinaryCache.markRetrievable(program);
         }
         RENDER_BACKEND.linkProgram(program);
+    }
+
+    /** Second half of {@link #glLinkProgram}: link status warning and the cached compat uniform locations (blocks until the link is done). */
+    public static void glLinkProgramFinish(int program) {
+        rejectExitCapture();
         if (ShaderManager.isEnabled() && RENDER_BACKEND.getProgrami(program, GL20.GL_LINK_STATUS) == GL11.GL_FALSE) {
             LOGGER.warn("Program {} failed to link: {}", program, RENDER_BACKEND.getProgramInfoLog(program));
         }

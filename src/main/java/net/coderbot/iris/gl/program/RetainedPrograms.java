@@ -34,6 +34,13 @@ public final class RetainedPrograms {
 		recent.computeIfAbsent(sources, key -> new ArrayDeque<>()).add(program);
 	}
 
+	static boolean has(Sources sources) {
+		final ArrayDeque<Integer> r = recent.get(sources);
+		if (r != null && !r.isEmpty()) return true;
+		final ArrayDeque<Integer> o = older.get(sources);
+		return o != null && !o.isEmpty();
+	}
+
 	static int take(Sources sources) {
 		final int program = take(recent, sources);
 		return program != 0 ? program : take(older, sources);

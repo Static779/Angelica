@@ -72,6 +72,14 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 			}
 		}
 
+		if (ProgramPrelinker.ENABLED) {
+			final int prelinked = ProgramPrelinker.resolve(sources, cacheKey);
+			if (prelinked != 0) {
+				initializeFallbackUniforms(prelinked);
+				return new ProgramBuilder(name, prelinked, reservedTextureUnits).retainAs(sources);
+			}
+		}
+
 		GlShader vertex = buildShader(ShaderType.VERTEX, name + ".vsh", vertexSource);
 		GlShader geometry = geometrySource != null ? buildShader(ShaderType.GEOMETRY, name + ".gsh", geometrySource) : null;
 		GlShader tessControl = tessControlSource != null ? buildShader(ShaderType.TESSELATION_CONTROL, name + ".tcs", tessControlSource) : null;
