@@ -875,7 +875,11 @@ public class Iris {
     }
 
 
+    // -Diris.compileScope=all compiles every shader folder up front; by default each one compiles when first used
+    private static final boolean COMPILE_ALL_FOLDERS = "all".equalsIgnoreCase(System.getProperty("iris.compileScope"));
+
     private static void compileEveryShaderFolder() {
+        if (!COMPILE_ALL_FOLDERS) return;
         if (currentPack == null || !irisConfig.shouldSaveCompiledShaders()) return;
         if (currentPackSettings != null && ProgramBinaryCache.wasCompiledFor(currentPackSettings)) return;
         awaitProgramSetWarmup();
