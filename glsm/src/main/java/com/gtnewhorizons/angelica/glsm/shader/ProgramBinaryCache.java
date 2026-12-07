@@ -144,6 +144,11 @@ public final class ProgramBinaryCache {
         }
     }
 
+    /** True when a binary for this key is on disk (existence only; load() may still reject it). */
+    public static boolean isCached(Key key) {
+        return ShaderDiskCache.contains(key.diskKey);
+    }
+
     public static boolean isFullCompileRunning() {
         return keysInUse != null;
     }

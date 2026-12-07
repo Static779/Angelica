@@ -225,6 +225,13 @@ public final class ShaderDiskCache {
 
     public record Blob(String tag, byte[] data) {}
 
+    /** Cheap existence check (no read, no CRC); a corrupt entry still counts as present. */
+    public static boolean contains(Key key) {
+        final Path r = root;
+        if (r == null) return false;
+        return Files.isRegularFile(key.path(r));
+    }
+
     public static void remove(Key key) {
         final Path r = root;
         if (r == null) return;
