@@ -96,7 +96,7 @@ final class GLSMOwners {
             "glGetObjectParameterARB", "glGetObjectParameteriARB", "glGetProgramBinary", "glGetProgramInfoLog",
             "glGetProgrami", "glGetShaderInfoLog", "glGetShaderSource", "glGetShaderi", "glGetUniform",
             "glGetUniformBlockIndex", "glGetUniformLocation", "glIsProgram", "glIsShader", "glLinkProgram",
-            "glProgramBinary", "glProgramParameteri", "glShaderSource", "glSpecializeShader", "glUniform1",
+            "glLinkProgramBegin", "glLinkProgramFinish", "glProgramBinary", "glProgramParameteri", "glShaderSource", "glSpecializeShader", "glUniform1",
             "glUniform1f", "glUniform1i", "glUniform2", "glUniform2f", "glUniform2i", "glUniform3", "glUniform3f",
             "glUniform3i", "glUniform4", "glUniform4f", "glUniform4i", "glUniformBlockBinding", "glUniformMatrix2",
             "glUniformMatrix3", "glUniformMatrix4", "glUseProgram", "glValidateProgram", "isProgramPendingDeletion",
