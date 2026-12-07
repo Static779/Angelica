@@ -875,9 +875,28 @@ public class Iris {
     }
 
 
+    /**
+     * "all" compiles every program set eagerly (upstream behaviour); "current" skips the eager loop and leaves
+     * only the normal pipeline build, which still saves each linked binary through ProgramBinaryCache.save.
+     */
+    public static volatile String COMPILE_SCOPE = System.getProperty("iris.compileScope", "current");
+
     private static void compileEveryShaderFolder() {
-        if (currentPack == null || !irisConfig.shouldSaveCompiledShaders()) return;
-        if (currentPackSettings != null && ProgramBinaryCache.wasCompiledFor(currentPackSettings)) return;
+        final String scope = COMPILE_SCOPE;
+        int sets = 0;
+        try {
+            sets = compileEveryShaderFolder0(scope);
+        } finally {
+            logger.info("CompileScope: scope=" + scope + " sets=" + sets);
+        }
+    }
+
+    private static int compileEveryShaderFolder0(String scope) {
+        if (currentPack == null || !irisConfig.shouldSaveCompiledShaders()) return 0;
+        if (currentPackSettings != null && ProgramBinaryCache.wasCompiledFor(currentPackSettings)) return 0;
+        // "current": no full compile, so no beginFullCompile/finishFullCompile (which prunes the cache via retainLayer
+        // and records the wasCompiledFor marker). The marker stays unset, so switching to "all" later still does the full compile.
+        if (!"all".equalsIgnoreCase(scope)) return 0;
         awaitProgramSetWarmup();
 
         final Map<String, ProgramSet> programSets = currentPack.getEveryProgramSet();
@@ -885,6 +904,7 @@ public class Iris {
         if (progress != null) progress.resetProgressAndMessage(I18n.format("options.iris.saveCompiledShaders.progress"));
         boolean everyFolderCompiled = true;
         boolean loopFinished = false;
+        int compiled = 0;
         ProgramBinaryCache.beginFullCompile();
         try {
             int i = 0;
@@ -895,6 +915,7 @@ public class Iris {
                     progress.setLoadingProgress(i * 100 / programSets.size());
                 }
                 i++;
+                compiled++;
                 final ProgramSet programs = entry.getValue();
                 try {
                     shaderPackLoadId++;
@@ -923,6 +944,7 @@ public class Iris {
             ProgramBinaryCache.finishFullCompile(loopFinished && everyFolderCompiled ? currentPackSettings : null);
             PerFrameUniformBlockHarvester.clear();
         }
+        return compiled;
     }
 
     private record HashedFile(long size, long modified, String hash) {}
