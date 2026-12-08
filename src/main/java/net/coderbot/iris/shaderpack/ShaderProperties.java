@@ -89,6 +89,8 @@ public class ShaderProperties {
 	@Getter private OptionalBoolean separateAo = OptionalBoolean.DEFAULT;
 	@Getter private OptionalBoolean breaksAnisotropy = OptionalBoolean.DEFAULT;
 	@Getter private OptionalBoolean voxelizeLightBlocks = OptionalBoolean.DEFAULT;
+	/** Pack keeps its shadow-pass images valid between frames, so cached shadow terrain may be reused. */
+	@Getter private OptionalBoolean shadowTerrainReuse = OptionalBoolean.DEFAULT;
 	@Getter private OptionalBoolean separateEntityDraws = OptionalBoolean.DEFAULT;
 	@Getter private OptionalBoolean frustumCulling = OptionalBoolean.DEFAULT;
 	@Getter private OptionalBoolean occlusionCulling = OptionalBoolean.DEFAULT;
@@ -224,6 +226,7 @@ public class ShaderProperties {
 			handleBooleanDirective(key, value, "separateAo", bool -> separateAo = bool);
 			handleBooleanDirective(key, value, "breaksAnisotropy", bool -> breaksAnisotropy = bool);
 			handleBooleanDirective(key, value, "voxelizeLightBlocks", bool -> voxelizeLightBlocks = bool);
+			handleBooleanDirective(key, value, "angelica.shadowTerrainReuse", bool -> shadowTerrainReuse = bool);
 			handleBooleanDirective(key, value, "separateEntityDraws", bool -> separateEntityDraws = bool);
 			handleBooleanDirective(key, value, "frustum.culling", bool -> frustumCulling = bool);
 			handleBooleanDirective(key, value, "occlusion.culling", bool -> occlusionCulling = bool);
