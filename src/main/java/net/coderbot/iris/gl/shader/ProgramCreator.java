@@ -46,6 +46,68 @@ public class ProgramCreator {
 		return program;
 	}
 
+	/**
+	 * First half of {@link #create}: create, bind the attributes, attach and link, without any query so the driver can
+	 * link in the background. Used only by ProgramPrelinker; must be paired with {@link #endLink}.
+	 * If anything here throws, the new program is deleted, because the caller never receives its id.
+	 */
+	public static int beginLink(String name, GlShader... shaders) {
+		final int program = GLSMPrograms.glCreateProgram();
+		try {
+			for (int i = 0; i < ATTRIBUTE_NAMES.length; i++) {
+				RenderSystem.bindAttributeLocation(program, ATTRIBUTE_LOCATIONS[i], ATTRIBUTE_NAMES[i]);
+			}
+
+			for (GlShader shader : shaders) {
+				GLSMPrograms.glAttachShader(program, shader.getHandle());
+			}
+
+			// Raw link only: the status and uniform-location queries live in endLink so this call does not block on the driver.
+			GLSMPrograms.glLinkProgramBegin(program);
+
+			GLDebug.nameObject(KHRDebug.GL_PROGRAM, program, name);
+			return program;
+		} catch (Throwable t) {
+			try {
+				GLSMPrograms.glDeleteProgram(program);
+			} catch (Throwable cleanupFailure) {
+				t.addSuppressed(cleanupFailure);
+			}
+			throw t;
+		}
+	}
+
+	/**
+	 * Second half of {@link #create}: detach, log, check GL_LINK_STATUS, save the binary. Returns false instead of
+	 * throwing on a failed link; the caller deletes the program and takes the synchronous path, which reports the error.
+	 */
+	public static boolean endLink(String name, @Nullable ProgramBinaryCache.Key cacheKey, int program, GlShader... shaders) {
+		// Same order as create(): link status warning + compat uniform locations first (blocks until the driver is done), then detach.
+		GLSMPrograms.glLinkProgramFinish(program);
+
+		for (GlShader shader : shaders) {
+			RenderSystem.detachShader(program, shader.getHandle());
+		}
+
+		String log = RenderSystem.getProgramInfoLog(program);
+
+		if (!log.isEmpty()) {
+			LOGGER.warn("Program link log for " + name + ": " + log);
+		}
+
+		int result = GLSMPrograms.glGetProgrami(program, GL20.GL_LINK_STATUS);
+
+		if (result != GL11.GL_TRUE) {
+			return false;
+		}
+
+		if (cacheKey != null) {
+			ProgramBinaryCache.save(cacheKey, program);
+		}
+
+		return true;
+	}
+
 	public static int create(String name, GlShader... shaders) {
 		return create(name, null, shaders);
 	}
