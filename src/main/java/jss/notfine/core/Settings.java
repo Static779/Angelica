@@ -15,6 +15,7 @@ import jss.notfine.gui.options.named.DownfallQuality;
 import jss.notfine.gui.options.named.FOVMode;
 import jss.notfine.gui.options.named.GraphicsQualityOff;
 import jss.notfine.gui.options.named.LeavesQuality;
+import jss.notfine.gui.options.named.OverlayCorner;
 import jss.notfine.gui.options.named.GraphicsToggle;
 import jss.notfine.render.RenderStars;
 import jss.notfine.gui.options.storage.NotFineMinecraftOptionsStorage;
@@ -177,7 +178,27 @@ public enum Settings {
     VOID_FOG(new NotFineOptionTickBox(false, OptionImpact.LOW)),
     ZOOM_SMOOTH(new NotFineOptionTickBox(true, OptionImpact.LOW)),
     ZOOM_SMOOTH_SPEED(new NotFineOptionSlider(20, 1, 30, 1, OptionImpact.LOW)),
-    ZOOM_CINEMATIC(new NotFineOptionTickBox(true, OptionImpact.LOW));
+    ZOOM_CINEMATIC(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    // Sodium Extra style options. Defaults keep vanilla behaviour.
+    ANIMATIONS_ALL(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    ANIMATIONS_WATER(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    ANIMATIONS_LAVA(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    ANIMATIONS_FIRE(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    ANIMATIONS_PORTAL(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    PARTICLES_RAIN_SPLASH(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    PARTICLES_BLOCK_BREAK(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    PARTICLES_BLOCK_HIT(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    RENDER_ITEM_FRAMES(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    RENDER_PAINTINGS(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    RENDER_BEACON_BEAMS(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    RENDER_ENCHANTING_BOOK(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    RENDER_PLAYER_NAME_TAGS(new NotFineOptionTickBox(true, OptionImpact.LOW)),
+    OVERLAY_FPS_CORNER(new NotFineOptionCycling<>(OverlayCorner.OFF, null)),
+    ACHIEVEMENT_POPUPS(new NotFineOptionTickBox(true, null));
+
+    public boolean isEnabled() {
+        return (boolean) option.getStore();
+    }
 
     public final NotFineOption<?> option;
 
