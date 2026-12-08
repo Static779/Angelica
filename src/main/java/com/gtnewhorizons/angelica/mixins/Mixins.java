@@ -834,7 +834,14 @@ public enum Mixins implements IMixins {
             "toggle.MixinRender",
             "toggle.MixinRenderItem",
 
-            "interpolatedtexturemap.MixinTextureMap"
+            "interpolatedtexturemap.MixinTextureMap",
+
+            "extras.MixinEffectRenderer",
+            "extras.MixinGuiAchievement",
+            "extras.MixinRenderEnchantmentTable",
+            "extras.MixinRenderItemFrame",
+            "extras.MixinRenderPainting",
+            "extras.MixinTileEntityBeaconRenderer"
         ))
     ),
     BETTER_FACE_CULLING(new MixinBuilder()

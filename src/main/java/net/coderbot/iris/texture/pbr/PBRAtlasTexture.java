@@ -8,6 +8,7 @@ import com.gtnewhorizons.angelica.mixins.interfaces.ISpriteExt;
 import com.gtnewhorizons.angelica.proxy.ClientProxy;
 import com.gtnewhorizons.angelica.rendering.celeritas.SpriteExtension;
 import com.gtnewhorizons.angelica.utils.SpritePadding;
+import jss.notfine.util.AnimationToggles;
 import lombok.Getter;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.texture.pbr.loader.AtlasPBRLoader;
@@ -142,12 +143,19 @@ public class PBRAtlasTexture extends AutoClosableAbstractTexture {
 	public void cycleAnimationFrames() {
 		final boolean onlyVisible = ClientProxy.options().performance.animateOnlyVisibleTextures;
 		bind();
+		// Follow the Extras page animation toggles so normal/specular maps freeze with their base texture.
+		// The toggles were read by TextureMap.updateAnimations just before this runs.
+		final boolean filter = !AnimationToggles.allEnabled();
 		int updated = alwaysAnimatedSprites.size();
 		for (int i = 0; i < animatedSprites.size(); i++) {
-			if (animatedSprites.get(i).angelica$tickAnimation(onlyVisible)) updated++;
+			final IPatchedTextureAtlasSprite sprite = animatedSprites.get(i);
+			if (filter && !AnimationToggles.shouldAnimate(((AtlasPBRLoader.PBRTextureAtlasSprite) sprite).getBaseSprite())) continue;
+			if (sprite.angelica$tickAnimation(onlyVisible)) updated++;
 		}
 		for (int i = 0; i < alwaysAnimatedSprites.size(); i++) {
-			alwaysAnimatedSprites.get(i).updateAnimation();
+			final TextureAtlasSprite sprite = alwaysAnimatedSprites.get(i);
+			if (filter && !AnimationToggles.shouldAnimate(((AtlasPBRLoader.PBRTextureAtlasSprite) sprite).getBaseSprite())) continue;
+			sprite.updateAnimation();
 		}
 		DebugCounters.PBR_ANIM_UPDATES.add(updated);
 		DebugCounters.PBR_ANIM_DRY_RUNS.add(animatedSprites.size() + alwaysAnimatedSprites.size() - updated);
