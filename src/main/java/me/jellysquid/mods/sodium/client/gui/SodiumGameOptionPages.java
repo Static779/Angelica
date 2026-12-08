@@ -21,6 +21,7 @@ import com.gtnewhorizons.angelica.rendering.FpsReducer;
 import com.gtnewhorizons.angelica.rendering.celeritas.MultiDrawModeResolver;
 import com.gtnewhorizons.angelica.rendering.culling.GpuCulling;
 import com.gtnewhorizons.angelica.config.GpuCullingMode;
+import com.gtnewhorizons.angelica.config.UpscaleFilter;
 import com.gtnewhorizons.angelica.glsm.GLStateManager;
 import com.gtnewhorizons.angelica.rendering.celeritas.TerrainVertexFormats;
 import cpw.mods.fml.common.Optional.Method;
@@ -712,6 +713,30 @@ public class SodiumGameOptionPages {
                         .setControl(o -> new SliderControl(o, 256, 1024, 16, ControlValueFormatter.number()))
                         .setImpact(OptionImpact.MEDIUM)
                         .setBinding((opts, value) -> AngelicaConfig.itemRendererCacheSize = value, options -> AngelicaConfig.itemRendererCacheSize)
+                        .build())
+                .build());
+
+        groups.add(OptionGroup.createBuilder()
+                .add(OptionImpl.createBuilder(int.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.renderScale"))
+                        .setTooltip(I18n.format("options.angelica.renderScale.tooltip"))
+                        .setControl(o -> new SliderControl(o, 25, 100, 5, ControlValueFormatter.percentage()))
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.renderScale = value, opts -> AngelicaConfig.renderScale)
+                        .build())
+                .add(OptionImpl.createBuilder(UpscaleFilter.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.upscaleFilter"))
+                        .setTooltip(I18n.format("options.angelica.upscaleFilter.tooltip"))
+                        .setControl(o -> new CyclingControl<>(o, UpscaleFilter.class))
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.upscaleFilter = value, opts -> AngelicaConfig.upscaleFilter)
+                        .build())
+                .add(OptionImpl.createBuilder(int.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.fsrSharpness"))
+                        .setTooltip(I18n.format("options.angelica.fsrSharpness.tooltip"))
+                        .setControl(o -> new SliderControl(o, 0, 100, 5, ControlValueFormatter.percentage()))
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.fsrSharpness = value, opts -> AngelicaConfig.fsrSharpness)
                         .build())
                 .build());
 
