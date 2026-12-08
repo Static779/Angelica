@@ -923,7 +923,7 @@ public class ShadowRenderer {
 			|| !targets.isTerrainSnapshotValid()
 			|| newShadowLists
 			|| shadowGraphDirty
-			|| frameNanos - lastRelayNanos >= SHADOW_RELAY_MAX_AGE_NANOS;
+			|| (!ShadowTerrainInvalidation.isExternallyGated() && frameNanos - lastRelayNanos >= SHADOW_RELAY_MAX_AGE_NANOS);
 		if (relayTerrain) {
 			// New lists draw at the angle they were searched at, unless the gate already wants a newer search.
 			relayShadowAngle = newShadowLists && !shadowGraphDirty ? searchedShadowAngle : currentShadowAngle;

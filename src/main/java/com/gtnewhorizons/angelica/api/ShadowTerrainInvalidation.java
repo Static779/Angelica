@@ -13,7 +13,8 @@ import com.gtnewhorizons.angelica.config.AngelicaConfig;
  *
  * <p>The default listener marks it stale at once when the section is near enough to cast into the shadow map. Another
  * mod can replace it (for example to refresh near sections at once and far ones later) and call {@link #invalidate()}
- * when it wants the redraw. All calls come from the render thread.
+ * when it wants the redraw; while it is installed Angelica never marks the copy stale by itself and skips its 250 ms
+ * max-age redraw. All calls come from the render thread.
  */
 public final class ShadowTerrainInvalidation {
 
@@ -46,6 +47,15 @@ public final class ShadowTerrainInvalidation {
 
     public static SectionListener getListener() {
         return listener;
+    }
+
+    /**
+     * True while a listener other than {@link #DEFAULT} is installed. The shadow pass then leaves terrain redraws for
+     * chunk rebuilds and the 250 ms max age to that listener: only {@link #invalidate()} (plus Angelica's own camera,
+     * sun and shadow-list triggers) redraws terrain.
+     */
+    public static boolean isExternallyGated() {
+        return listener != DEFAULT;
     }
 
     /** Mark the saved shadow terrain copy stale; the next shadow pass redraws terrain. */
