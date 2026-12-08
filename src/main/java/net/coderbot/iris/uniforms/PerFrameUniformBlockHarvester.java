@@ -48,7 +48,9 @@ public final class PerFrameUniformBlockHarvester {
         "gbufferModelView", "gbufferModelViewInverse", "gbufferPreviousModelView",
         "gbufferProjection", "gbufferProjectionInverse", "gbufferPreviousProjection",
         "fogColor", "iris_FogColor", "iris_FogStart", "iris_FogEnd", "iris_FogDensity",
-        "iris_WeatherParams0", "iris_WeatherParams1", "iris_WeatherParams2", "iris_WeatherParams3");
+        "iris_WeatherParams0", "iris_WeatherParams1", "iris_WeatherParams2", "iris_WeatherParams3",
+        // Changes inside a frame, once the shadow pass decides whether to redraw terrain
+        "angelica_shadowTerrainGen");
 
     /**
      * @param primary   manifest whose entry order defines the block layout

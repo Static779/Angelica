@@ -177,6 +177,8 @@ public class ShadowRenderer {
 	private static final long SHADOW_RELAY_MAX_AGE_NANOS = 250_000_000L;
 
 	public static boolean SHADOW_TERRAIN_RELAID = true;
+	/** +1 every time solid shadow terrain is redrawn. Exposed to packs as angelica_shadowTerrainGen. */
+	public static int SHADOW_TERRAIN_GEN;
 	private static float activeShadowAngle = Float.NaN;
 
 	private final FrustumCaches terrainFrustumCaches = new FrustumCaches();
@@ -226,6 +228,7 @@ public class ShadowRenderer {
 		this.shouldRenderBlockEntities = shadowDirectives.shouldRenderBlockEntities();
 		this.shouldRenderLightBlockEntities = shadowDirectives.shouldRenderLightBlockEntities();
 		this.shouldRenderDH = shadowDirectives.isDhShadowEnabled().orElse(false);
+		this.packAllowsTerrainReuse = directives.allowsShadowTerrainReuse();
 		this.packUsesShadowtex1 = packUsesShadowtex1;
 
 		this.compositeRenderer = compositeRenderer;
@@ -268,9 +271,11 @@ public class ShadowRenderer {
 	}
 
 	private boolean shadowWritesImages;
+	private final boolean packAllowsTerrainReuse;
 
 	public boolean shadowTerrainAlwaysRelays() {
-		return !shouldRenderTerrain || voxelizationActive() || shadowWritesImages;
+		return !shouldRenderTerrain || voxelizationActive()
+			|| (shadowWritesImages && !(packAllowsTerrainReuse && AngelicaConfig.shadowTerrainReuseForImagePacks));
 	}
 
 	public static boolean shadowGraphGateIsNotBypassed() {
@@ -920,6 +925,7 @@ public class ShadowRenderer {
 			|| shadowGraphDirty
 			|| frameNanos - lastRelayNanos >= SHADOW_RELAY_MAX_AGE_NANOS;
 		if (relayTerrain) {
+			SHADOW_TERRAIN_GEN++;
 			// New lists draw at the angle they were searched at, unless the gate already wants a newer search.
 			relayShadowAngle = newShadowLists && !shadowGraphDirty ? searchedShadowAngle : currentShadowAngle;
 		}

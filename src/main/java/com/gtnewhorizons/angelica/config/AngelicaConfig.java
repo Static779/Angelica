@@ -407,6 +407,14 @@ public class AngelicaConfig {
     @Config.RangeFloat(min = 0f, max = 1.0f)
     public static float shadowGraphHorizonScale;
 
+    @Config.Comment({
+        "Let shader packs that write images in the shadow pass reuse cached shadow terrain, when the pack says its images",
+        "stay valid between frames (angelica.shadowTerrainReuse=true, e.g. a persistent colored-light grid).",
+        "Off = redraw all shadow terrain every frame for those packs (old behaviour). Applies immediately."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowTerrainReuseForImagePacks;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 

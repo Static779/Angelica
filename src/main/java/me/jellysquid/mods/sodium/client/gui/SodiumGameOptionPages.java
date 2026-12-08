@@ -645,9 +645,20 @@ public class SodiumGameOptionPages {
             shadowGraphHorizonScale.iris$dynamicallyEnable(
                 () -> ShadowRenderer.shadowGraphGateIsNotBypassed() && shadowGraphAngleDelta.getValue() != 0);
 
+            final OptionImpl<AngelicaConfig, Boolean> shadowTerrainReuse =
+                OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowTerrainReuseForImagePacks"))
+                        .setTooltip(I18n.format("options.angelica.shadowTerrainReuseForImagePacks.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowTerrainReuseForImagePacks = value,
+                            opts -> AngelicaConfig.shadowTerrainReuseForImagePacks)
+                        .build();
+
             groups.add(OptionGroup.createBuilder()
                 .add(shadowGraphAngleDelta)
                 .add(shadowGraphHorizonScale)
+                .add(shadowTerrainReuse)
                 .build());
         }
 
