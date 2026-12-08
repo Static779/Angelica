@@ -522,6 +522,20 @@ public class AngelicaConfig {
     @Config.RequiresMcRestart
     public static RenderBackendChoice renderBackend;
 
+    @Config.Comment("World render scale in percent. Below 100 the world renders at a lower resolution and is upscaled to the screen; the HUD and menus stay at full resolution. 100 = off. OpenGL backend only.")
+    @Config.DefaultInt(100)
+    @Config.RangeInt(min = 25, max = 100)
+    public static int renderScale;
+
+    @Config.Comment("Filter used to upscale the world when Render Scale is below 100: LINEAR (cheapest) or FSR1 (AMD FidelityFX Super Resolution 1.0, sharper).")
+    @Config.DefaultEnum("FSR1")
+    public static UpscaleFilter upscaleFilter;
+
+    @Config.Comment("FSR 1 sharpening strength, 0-100. 0 turns sharpening off. Only used by the FSR1 upscale filter.")
+    @Config.DefaultInt(80)
+    @Config.RangeInt(min = 0, max = 100)
+    public static int fsrSharpness;
+
     @Config.Comment("SDL GPU driver: AUTO, VULKAN, METAL (macOS), D3D12 (Windows). Vulkan on macOS needs MoltenVK and uses Metal without it. -Dangelica.sdlgpu.driver overrides this.")
     @Config.DefaultEnum("AUTO")
     @Config.RequiresMcRestart

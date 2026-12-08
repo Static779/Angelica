@@ -685,6 +685,13 @@ public enum Mixins implements IMixins {
             "angelica.blur.MixinGuiScreen_MenuBlur"
         )),
 
+    ANGELICA_RESOLUTION_SCALING(new MixinBuilder("Render the world below screen resolution and upscale it")
+        .setPhase(Phase.EARLY)
+        .addClientMixins(
+            "angelica.upscale.MixinEntityRenderer_ResolutionScaling",
+            "angelica.upscale.MixinMinecraft_ResolutionScaling"
+        )),
+
     ANGELICA_FPS_REDUCER(new MixinBuilder("Reduce frame rate and volume while unfocused, minimized, or idle")
         .setPhase(Phase.EARLY)
         .addClientMixins(
