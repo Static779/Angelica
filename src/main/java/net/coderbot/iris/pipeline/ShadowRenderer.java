@@ -1,6 +1,7 @@
 package net.coderbot.iris.pipeline;
 
 import com.google.common.collect.ImmutableList;
+import com.gtnewhorizons.angelica.api.ShadowTerrainInvalidation;
 import com.gtnewhorizons.angelica.compat.mojang.Camera;
 import com.gtnewhorizons.angelica.compat.mojang.GameModeUtil;
 import com.gtnewhorizons.angelica.compat.toremove.MatrixStack;
@@ -915,11 +916,14 @@ public class ShadowRenderer {
 		final long frameNanos = System.nanoTime();
 		final boolean shadowGraphDirty = rsm.isShadowGraphDirty();
 
+		// Consumed every pass, so a rebuild reported while another trigger already relays doesn't cause a second redraw.
+		final boolean chunkRebuilt = ShadowTerrainInvalidation.consumeStale();
 		final boolean relayTerrain = shadowTerrainAlwaysRelays()
+			|| chunkRebuilt
 			|| !targets.isTerrainSnapshotValid()
 			|| newShadowLists
 			|| shadowGraphDirty
-			|| frameNanos - lastRelayNanos >= SHADOW_RELAY_MAX_AGE_NANOS;
+			|| (!ShadowTerrainInvalidation.isExternallyGated() && frameNanos - lastRelayNanos >= SHADOW_RELAY_MAX_AGE_NANOS);
 		if (relayTerrain) {
 			// New lists draw at the angle they were searched at, unless the gate already wants a newer search.
 			relayShadowAngle = newShadowLists && !shadowGraphDirty ? searchedShadowAngle : currentShadowAngle;
@@ -960,6 +964,7 @@ public class ShadowRenderer {
 
 		// Center the frustum on the player position
 		terrainFrustumHolder.getFrustum().setPosition(entityX, entityY, entityZ);
+		ShadowTerrainInvalidation.setShadowCenter(entityX, entityY, entityZ, halfPlaneLength);
 
 		profiler.endSection();
 
