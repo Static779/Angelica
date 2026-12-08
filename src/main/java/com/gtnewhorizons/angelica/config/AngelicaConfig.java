@@ -433,6 +433,13 @@ public class AngelicaConfig {
     @Config.RangeFloat(min = 0f, max = 1.0f)
     public static float shadowGraphHorizonScale;
 
+    @Config.Comment({
+        "Redraw shadow terrain as soon as a nearby chunk section is rebuilt, instead of waiting for the next forced",
+        "redraw (up to 250 ms while the camera is still). Off = old behaviour."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowRefreshOnChunkUpdate;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 

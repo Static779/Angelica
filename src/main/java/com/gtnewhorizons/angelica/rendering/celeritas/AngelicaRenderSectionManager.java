@@ -1,5 +1,6 @@
 package com.gtnewhorizons.angelica.rendering.celeritas;
 
+import com.gtnewhorizons.angelica.api.ShadowTerrainInvalidation;
 import com.gtnewhorizons.angelica.debug.screen.DebugScreenEntries;
 import com.cardinalstar.cubicchunks.world.ICubicWorld;
 import com.gtnewhorizons.angelica.client.rendering.AngelicaFogService;
@@ -156,7 +157,10 @@ public class AngelicaRenderSectionManager extends RenderSectionManager {
     @Override
     protected boolean updateSectionInfo(RenderSection render, @Nullable BuiltRenderSectionData info) {
         if (info instanceof AngelicaBuiltRenderSectionData data) data.applySectionBuilt();
-        return super.updateSectionInfo(render, info);
+        final boolean changed = super.updateSectionInfo(render, info);
+        // Every full rebuild (and empty/unload) can change what the section casts, even when its info compares equal.
+        ShadowTerrainInvalidation.onSectionRebuilt(render.getChunkX(), render.getChunkY(), render.getChunkZ());
+        return changed;
     }
 
     @Override
