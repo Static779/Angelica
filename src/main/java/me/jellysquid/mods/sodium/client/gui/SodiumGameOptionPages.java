@@ -57,6 +57,7 @@ import me.jellysquid.mods.sodium.client.gui.options.storage.SodiumOptionsStorage
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gui.option.IrisVideoSettings;
 import net.coderbot.iris.pipeline.ShadowRenderer;
+import net.coderbot.iris.shaderpack.RenderTargetUsage;
 import org.embeddedt.embeddium.impl.render.chunk.occlusion.AsyncOcclusionMode;
 
 public class SodiumGameOptionPages {
@@ -731,6 +732,28 @@ public class SodiumGameOptionPages {
                         .setImpact(OptionImpact.HIGH)
                         .setBinding((opts, value) -> AngelicaConfig.terrainDepthPrepass = value,
                             opts -> AngelicaConfig.terrainDepthPrepass)
+                        .build())
+                .build());
+
+            groups.add(OptionGroup.createBuilder()
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.vramLog"))
+                        .setTooltip(I18n.format("options.angelica.vramLog.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.vramLog = value,
+                            opts -> AngelicaConfig.vramLog)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.irisLazyRenderTargets"))
+                        .setTooltip(I18n.format("options.angelica.irisLazyRenderTargets.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> {
+                            if (AngelicaConfig.irisLazyRenderTargets == value) return;
+                            AngelicaConfig.irisLazyRenderTargets = value;
+                            RenderTargetUsage.requestReload();
+                        }, opts -> AngelicaConfig.irisLazyRenderTargets)
                         .build())
                 .build());
         }

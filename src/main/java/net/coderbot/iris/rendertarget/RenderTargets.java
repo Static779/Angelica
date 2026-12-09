@@ -16,6 +16,7 @@ import com.gtnewhorizons.angelica.glsm.texture.DepthBufferFormat;
 import net.coderbot.iris.gl.texture.DepthCopyStrategy;
 import net.coderbot.iris.shaderpack.PackDirectives;
 import net.coderbot.iris.shaderpack.PackRenderTargetDirectives;
+import net.coderbot.iris.shaderpack.RenderTargetUsage;
 import org.joml.Vector2i;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
@@ -50,12 +51,47 @@ public class RenderTargets {
 
 	private int cachedDepthBufferVersion;
 
+	/**
+	 * Lazy render targets (irisLazyRenderTargets): the usage scan for the next RenderTargets to be built. Handed over
+	 * through a static rather than a new constructor parameter, because other mods inject into this constructor.
+	 */
+	private static RenderTargetUsage pendingUsage;
+
+	/** The usage scan these targets were built with, or null when lazy render targets were off. */
+	@Getter
+	private final RenderTargetUsage usage;
+	/** True where the pack never references the index and the target is a 1x1 placeholder. */
+	private final boolean[] placeholder;
+	/** The size each target would have at full allocation, kept current through resizes. */
+	private final int[] fullWidths;
+	private final int[] fullHeights;
+
+	/**
+	 * Sets the usage scan the next {@link RenderTargets} constructor picks up, or null for every target at full size.
+	 * The constructor consumes it, so a later construction without a call here allocates everything.
+	 */
+	public static void setUsageForNextConstruction(RenderTargetUsage usage) {
+		pendingUsage = usage;
+	}
+
 	public RenderTargets(int width, int height,  int depthTexture, int depthBufferVersion, DepthBufferFormat depthFormat, Map<Integer, PackRenderTargetDirectives.RenderTargetSettings> renderTargets, PackDirectives packDirectives) {
         targets = new RenderTarget[renderTargets.size()];
+		this.usage = pendingUsage;
+		pendingUsage = null;
+		this.placeholder = new boolean[targets.length];
+		this.fullWidths = new int[targets.length];
+		this.fullHeights = new int[targets.length];
 
 		renderTargets.forEach((index, settings) -> {
 			// TODO: Handle mipmapping?
 			Vector2i dimensions = packDirectives.getTextureScaleOverride(index, width, height);
+			fullWidths[index] = dimensions.x;
+			fullHeights[index] = dimensions.y;
+			// Colortex 0 is never a placeholder: it is the scene colour and the fallback attachment of empty framebuffers.
+			if (usage != null && index != 0 && !usage.isReferenced(index)) {
+				placeholder[index] = true;
+				dimensions = new Vector2i(1, 1);
+			}
 			// Apply format fallback for opengl versions with limited color-renderable format support (e.g., macOS GL 2.1)
 			var requestedFormat = settings.getInternalFormat();
 			var actualFormat = requestedFormat.getColorRenderableFallback();
@@ -111,6 +147,21 @@ public class RenderTargets {
 
 	public int getRenderTargetCount() {
 		return targets.length;
+	}
+
+	/** True when lazy render targets made this index a 1x1 placeholder because the pack never references it. */
+	public boolean isPlaceholder(int index) {
+		return index >= 0 && index < placeholder.length && placeholder[index];
+	}
+
+	/** Width the target has, or would have if it were not a placeholder. */
+	public int getFullWidth(int index) {
+		return fullWidths[index];
+	}
+
+	/** Height the target has, or would have if it were not a placeholder. */
+	public int getFullHeight(int index) {
+		return fullHeights[index];
 	}
 
 	public RenderTarget get(int index) {
@@ -181,7 +232,13 @@ public class RenderTargets {
             cachedHeight = newHeight;
 
             for (int i = 0; i < targets.length; i++) {
-                targets[i].resize(packDirectives.getTextureScaleOverride(i, newWidth, newHeight));
+                final Vector2i dimensions = packDirectives.getTextureScaleOverride(i, newWidth, newHeight);
+                fullWidths[i] = dimensions.x;
+                fullHeights[i] = dimensions.y;
+                // Placeholders stay 1x1: nothing samples or draws to them.
+                if (!placeholder[i]) {
+                    targets[i].resize(dimensions);
+                }
             }
 
             fullClearRequired = true;
@@ -423,5 +480,10 @@ public class RenderTargets {
 
 	public int getCurrentHeight() {
 		return cachedHeight;
+	}
+
+	/** Format of the depthtex1 / depthtex2 copies (noTranslucents, noHand). For logs/angelica-vram.log. */
+	public DepthBufferFormat getDepthCopyFormat() {
+		return copyDepthFormat();
 	}
 }

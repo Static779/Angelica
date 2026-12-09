@@ -25,6 +25,10 @@ public class GlImage extends GlObject {
 	protected final InternalTextureFormat internalTextureFormat;
 	protected final PixelType pixelType;
 	private final boolean clear;
+	/** Allocated size, kept for logs/angelica-vram.log. */
+	protected int width;
+	protected int height;
+	protected int depth;
 
 	public GlImage(String name, String samplerName, TextureType target, PixelFormat format, InternalTextureFormat internalFormat, PixelType pixelType, boolean clear, int width, int height, int depth) {
 		this.setHandle(RenderSystem.createTexture(target.getGlType()));
@@ -36,6 +40,9 @@ public class GlImage extends GlObject {
 		this.internalTextureFormat = internalFormat;
 		this.pixelType = pixelType;
 		this.clear = clear;
+		this.width = width;
+		this.height = height;
+		this.depth = depth;
 
 		GLDebug.nameObject(GL11.GL_TEXTURE, handle(), name);
 
@@ -133,6 +140,20 @@ public class GlImage extends GlObject {
 		return pixelType;
 	}
 
+	public int getWidth() {
+		return width;
+	}
+
+	/** 0 for a 1D image. */
+	public int getHeight() {
+		return height;
+	}
+
+	/** 0 for a 1D or 2D image. */
+	public int getDepth() {
+		return depth;
+	}
+
 	public static class Relative extends GlImage {
 
 		private final float relativeHeight;
@@ -147,6 +168,8 @@ public class GlImage extends GlObject {
 
 		@Override
 		public void updateNewSize(int width, int height) {
+			this.width = (int) (width * relativeWidth);
+			this.height = (int) (height * relativeHeight);
 			GLSMTextures.glBindTexture(target.getGlType(), handle());
 			target.apply(handle(), (int) (width * relativeWidth), (int) (height * relativeHeight), 0, internalTextureFormat.getGlFormat(), format.getGlFormat(), pixelType.getGlFormat(), null);
 

@@ -479,6 +479,23 @@ public class AngelicaConfig {
     @Config.DefaultBoolean(false)
     public static boolean terrainDepthPrepass;
 
+    @Config.Comment({
+        "Write the shader pipeline's VRAM use to logs/angelica-vram.log when a pack loads, on every shader reload and on",
+        "every resize: each colortex target, shadow maps, custom images, a total, and the driver's free-VRAM reading",
+        "(GL_NVX_gpu_memory_info, NVIDIA only). Writes nothing per frame. Applies immediately."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean vramLog;
+
+    @Config.Comment({
+        "Lazy render targets: scan the preprocessed shader pack for the colortex buffers it can touch (samplers, images,",
+        "DRAWBUFFERS/RENDERTARGETS, clear/mipmap directives, size.buffer, flip and blend settings) and give every other",
+        "buffer a 1x1 placeholder of the same format instead of a full-screen texture, skipping its per-frame clear.",
+        "Saves VRAM on packs that declare more buffers than they use. Toggling it in the video settings reloads the shader pack."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean irisLazyRenderTargets;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 

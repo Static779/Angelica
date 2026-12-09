@@ -309,6 +309,10 @@ options.angelica.shadowTerrainReuseWithVoxelCompute=Shadow Terrain Reuse with Vo
 options.angelica.shadowTerrainReuseWithVoxelCompute.tooltip=On the SDL-GPU backend, Angelica runs a pack's shadow voxelization as a compute pass. On lets opted-in packs skip it on frames where shadow terrain is reused. Off = redraw every frame. Needs Shadow Terrain Reuse on.
 options.angelica.shadowRelayLogging=Shadow Redraw Reason Log
 options.angelica.shadowRelayLogging.tooltip=Writes a once-per-second summary of why shadow terrain was redrawn to logs/angelica-shadow-relay.log. Takes effect immediately.
+options.angelica.vramLog=Shader VRAM Log
+options.angelica.vramLog.tooltip=Writes every colortex target, shadow map and custom image with its size, a total, and the driver's free-VRAM reading to logs/angelica-vram.log when shaders load, reload or resize. Takes effect immediately.
+options.angelica.irisLazyRenderTargets=Lazy Render Targets
+options.angelica.irisLazyRenderTargets.tooltip=Gives colortex buffers the shader pack never uses a 1x1 placeholder instead of a full-screen texture, saving VRAM. Changing it reloads the shader pack. Shader VRAM Log shows which buffers became placeholders and how much they saved.
 options.angelica.shadowGraphHorizonScale.off=OFF
 options.angelica.shadowRefreshOnChunkUpdate=Shadow Refresh On Chunk Update
 options.angelica.shadowRefreshOnChunkUpdate.tooltip=Redraws shadow terrain as soon as a nearby chunk is rebuilt, so shadows follow block changes at once instead of up to 250 ms later. Takes effect immediately.

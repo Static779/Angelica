@@ -31,6 +31,11 @@ public class ClearPassCreator {
 			// unboxed
 			final int buffer = bufferI;
 
+			// Lazy render targets: a 1x1 placeholder is never drawn to, so only the one-off full clear touches it.
+			if (!fullClear && renderTargets.isPlaceholder(buffer)) {
+				return;
+			}
+
 			if (fullClear || settings.shouldClear()) {
 				Vector4f defaultClearColor;
 
