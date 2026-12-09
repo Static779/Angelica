@@ -109,6 +109,15 @@ public class DHCompat {
         return checkFrame();
     }
 
+    /** Whether shader packs get DISTANT_HORIZONS_TEXTURES, dh_hasTexture() and dh_sampleTexture(). */
+    public static boolean hasTexturedLods() {
+        if (!dhPresent) {
+            return false;
+        }
+
+        return DHCompatInternal.texturedLodsSupported();
+    }
+
     public void clearPipeline() {
         if (compatInternalInstance == null) return;
 

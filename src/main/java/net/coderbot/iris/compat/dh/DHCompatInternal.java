@@ -6,6 +6,9 @@ import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiFrameb
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiGenericObjectShaderProgram;
 import com.seibel.distanthorizons.api.objects.math.DhApiVec3f;
 import com.seibel.distanthorizons.coreapi.DependencyInjection.OverrideInjector;
+import com.gtnewhorizons.angelica.config.AngelicaConfig;
+import com.seibel.distanthorizons.api.interfaces.render.IDhApiRenderProxy;
+import com.seibel.distanthorizons.api.objects.DhApiResult;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gl.framebuffer.GlFramebuffer;
 import com.gtnewhorizons.angelica.glsm.texture.DepthBufferFormat;
@@ -21,11 +24,16 @@ import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 
 public class DHCompatInternal {
     public static final DHCompatInternal SHADERLESS = new DHCompatInternal(null, false);
     static boolean dhEnabled;
     private static int guiScale = -1;
+    // Textured LODs: DH keeps a block texture atlas (API 7.1.0+). Angelica builds against an older API, so look the getter up once.
+    private static boolean blockAtlasLookupDone;
+    private static Method blockAtlasGetter;
+    private static boolean texturedLods = texturedLodsWanted();
     private final DeferredWorldRenderingPipeline pipeline;
     public boolean shouldOverrideShadow;
     public boolean shouldOverride;
@@ -132,6 +140,45 @@ public class DHCompatInternal {
         return DhApi.Delayed.renderProxy.getNearClipPlaneDistanceInBlocks(CapturedRenderingState.INSTANCE.getTickDelta());
     }
 
+    private static boolean texturedLodsWanted() {
+        return AngelicaConfig.dhTexturedLods;
+    }
+
+    private static Method blockAtlasGetter() {
+        if (!blockAtlasLookupDone) {
+            blockAtlasLookupDone = true;
+            try {
+                blockAtlasGetter = IDhApiRenderProxy.class.getMethod("getDhBlockRatioAtlasTextureGlId");
+            } catch (Throwable t) {
+                blockAtlasGetter = null;
+                Iris.logger.info("This Distant Horizons version has no block texture atlas; LODs stay flat-coloured with shader packs.");
+            }
+        }
+        return blockAtlasGetter;
+    }
+
+    /** True when the toggle is on and the installed DH can hand out its block texture atlas. Decides DISTANT_HORIZONS_TEXTURES. */
+    public static boolean texturedLodsSupported() {
+        return texturedLodsWanted() && blockAtlasGetter() != null;
+    }
+
+    /** GL id of DH's block texture atlas, or 0 when there is none right now. DH can recreate it, so ask every time. */
+    public static int getBlockAtlasTextureId() {
+        if (!texturedLodsWanted() || DhApi.Delayed.renderProxy == null) return 0;
+        final Method getter = blockAtlasGetter();
+        if (getter == null) return 0;
+        try {
+            final Object result = getter.invoke(DhApi.Delayed.renderProxy);
+            if (result instanceof DhApiResult<?> r && r.success && r.payload instanceof Integer id && id > 0) {
+                return id;
+            }
+        } catch (Throwable t) {
+            blockAtlasGetter = null;
+            Iris.logger.warn("Could not read Distant Horizons' block texture atlas; LOD textures are off until restart.", t);
+        }
+        return 0;
+    }
+
     public static boolean checkFrame() {
         if (guiScale == -1) {
             guiScale = Minecraft.getMinecraft().gameSettings.guiScale;
@@ -139,10 +186,13 @@ public class DHCompatInternal {
 
         if (DhApi.Delayed.configs == null) return dhEnabled;
 
-        if ((dhEnabled != DhApi.Delayed.configs.graphics().renderingEnabled().getValue() || guiScale != Minecraft.getMinecraft().gameSettings.guiScale)
+        if ((dhEnabled != DhApi.Delayed.configs.graphics().renderingEnabled().getValue() || guiScale != Minecraft.getMinecraft().gameSettings.guiScale
+            || texturedLods != texturedLodsWanted())
             && IrisApi.getInstance().isShaderPackInUse()) {
             guiScale = Minecraft.getMinecraft().gameSettings.guiScale;
             dhEnabled = DhApi.Delayed.configs.graphics().renderingEnabled().getValue();
+            // The DISTANT_HORIZONS_TEXTURES macro follows the toggle, so the pack has to be rebuilt when it flips.
+            texturedLods = texturedLodsWanted();
             try {
                 Iris.reload();
             } catch (IOException e) {

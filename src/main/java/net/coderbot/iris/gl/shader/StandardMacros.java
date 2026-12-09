@@ -98,6 +98,10 @@ public class StandardMacros {
 
 		if (DHCompat.hasRenderingEnabled()) {
 			define(standardDefines, "DISTANT_HORIZONS");
+			// Same contract as upstream Iris: dh_hasTexture() and dh_sampleTexture() exist in dh_terrain / dh_water
+			if (DHCompat.hasTexturedLods()) {
+				define(standardDefines, "DISTANT_HORIZONS_TEXTURES");
+			}
 		}
 
 		if (Iris.getIrisConfig().shouldAllowUnknownShaders()) {

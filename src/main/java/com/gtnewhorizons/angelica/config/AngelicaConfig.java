@@ -496,6 +496,14 @@ public class AngelicaConfig {
     @Config.DefaultBoolean(false)
     public static boolean irisLazyRenderTargets;
 
+    @Config.Comment({
+        "Distant Horizons + shader packs: give the pack DH's block textures, so nearby and zoomed-in LODs show real block",
+        "textures instead of one flat colour per block (needs DH's own Textured LODs option on and a pack that samples them,",
+        "e.g. Complementary r5.10+). Off = flat-coloured LODs (old behaviour). Reloads the shader pack when changed."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean dhTexturedLods;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 
