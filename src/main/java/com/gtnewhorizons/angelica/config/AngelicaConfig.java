@@ -470,6 +470,14 @@ public class AngelicaConfig {
     @Config.DefaultBoolean(true)
     public static boolean shadowRefreshLogging;
 
+    @Config.Comment({
+        "Write the shader pipeline's VRAM use to logs/angelica-vram.log when a pack loads, on every shader reload and on",
+        "every resize: each colortex target, shadow maps, custom images, a total, and the driver's free-VRAM reading",
+        "(GL_NVX_gpu_memory_info, NVIDIA only). Writes nothing per frame. Applies immediately."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean vramLog;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 

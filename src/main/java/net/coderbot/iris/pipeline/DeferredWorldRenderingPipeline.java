@@ -88,6 +88,7 @@ import net.coderbot.iris.rendertarget.IRenderTargetExt;
 import net.coderbot.iris.rendertarget.ParityFlipState;
 import net.coderbot.iris.rendertarget.NativeImageBackedSingleColorTexture;
 import net.coderbot.iris.rendertarget.RenderTargets;
+import net.coderbot.iris.rendertarget.VramLog;
 import net.coderbot.iris.samplers.IrisImages;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shaderpack.CloudSetting;
@@ -815,6 +816,8 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 
 			// must run after all passes are registered (incl. DH), else uniforms only they use (e.g. dhProjection) are dropped and never update
 			this.customUniforms.optimise();
+
+			logVram("Pipeline built");
 		} catch (Throwable failure) {
 			try {
 				ProgramPrelinker.drain();
@@ -828,6 +831,13 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 
 	private RenderTargets getRenderTargets() {
 		return renderTargets;
+	}
+
+	/** Writes the VRAM report to logs/angelica-vram.log (vramLog toggle). Kept out of prepareRenderTargets so its field reads stay as they were. */
+	private void logVram(String reason) {
+		if (AngelicaConfig.vramLog) {
+			VramLog.report(reason, renderTargets, shadowRenderTargets, customImages);
+		}
 	}
 
 	private void recordSamplerUsage(int mask) {
@@ -1968,6 +1978,8 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 		if (ssboHolder != null) {
 			ssboHolder.destroyBuffers();
 		}
+
+		VramLog.pipelineDestroyed();
 	}
 
 	public void compileInstancedVariants() {
@@ -1999,6 +2011,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 
 	private void prepareRenderTargets() {
 		parityState.onFrameStart();
+		VramLog.onFrame();
 		// Make sure we're using texture unit 0 for this.
 		GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0);
 
@@ -2068,6 +2081,8 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 			for (GlImage image : customImages) {
 				image.updateNewSize(main.framebufferWidth, main.framebufferHeight);
 			}
+
+			logVram("Resize");
 
 			// Resize SSBOs if needed
 			if (ssboHolder != null) {

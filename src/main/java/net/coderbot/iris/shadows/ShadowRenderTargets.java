@@ -194,6 +194,16 @@ public class ShadowRenderTargets {
 		return terrainSnapshotValid;
 	}
 
+	/** True once the shadow terrain reuse cache allocated its depth copy. For logs/angelica-vram.log. */
+	public boolean hasTerrainDepthCache() {
+		return terrainDepthCache != null;
+	}
+
+	/** True once the shadow terrain reuse cache allocated a copy of shadowcolor {@code index}. For logs/angelica-vram.log. */
+	public boolean hasTerrainColorCache(int index) {
+		return terrainColorCache != null && index < terrainColorCache.length && terrainColorCache[index] != 0;
+	}
+
 	public void captureTerrainSnapshot() {
 		ensureTerrainCaches();
 		RenderSystem.blitFramebuffer(depthSourceFb.getId(), terrainDepthCacheFb.getId(), 0, 0, resolution, resolution, 0, 0, resolution, resolution, GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);

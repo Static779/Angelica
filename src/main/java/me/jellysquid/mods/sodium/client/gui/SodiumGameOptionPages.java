@@ -725,6 +725,17 @@ public class SodiumGameOptionPages {
                             opts -> AngelicaConfig.shadowRefreshLogging)
                         .build())
                 .build());
+
+            groups.add(OptionGroup.createBuilder()
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.vramLog"))
+                        .setTooltip(I18n.format("options.angelica.vramLog.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.vramLog = value,
+                            opts -> AngelicaConfig.vramLog)
+                        .build())
+                .build());
         }
 
         groups.add(OptionGroup.createBuilder()

@@ -424,4 +424,9 @@ public class RenderTargets {
 	public int getCurrentHeight() {
 		return cachedHeight;
 	}
+
+	/** Format of the depthtex1 / depthtex2 copies (noTranslucents, noHand). For logs/angelica-vram.log. */
+	public DepthBufferFormat getDepthCopyFormat() {
+		return copyDepthFormat();
+	}
 }
