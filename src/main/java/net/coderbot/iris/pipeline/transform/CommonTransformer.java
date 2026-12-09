@@ -59,7 +59,10 @@ public class CommonTransformer {
 
 				// Core profile: GL_ALPHA_TEST is removed. 1.7.10 engine relies on alpha test to discard transparent fragments. Inject
 				// runtime discard using the GLSM-tracked alpha reference value.
-				if (found.contains(0) && parameters.patch != Patch.COMPOSITE && parameters.patch != Patch.COMPUTE) {
+				// A DH terrain program that declares nhuDhNearClip cuts near LODs with a clip plane and writes alpha 1.0,
+				// so it gets no alpha-test discard: any discard in the program turns off the GPU's early depth test.
+				final boolean dhNearClip = parameters.patch == Patch.DH_TERRAIN && root.hasVariable("nhuDhNearClip");
+				if (found.contains(0) && parameters.patch != Patch.COMPOSITE && parameters.patch != Patch.COMPUTE && !dhNearClip) {
 					root.injectVariable("uniform float iris_currentAlphaTest;");
                     root.injectVariable("uniform int iris_currentAlphaFunc;");
                     root.injectFunction(

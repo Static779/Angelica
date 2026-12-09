@@ -1,7 +1,9 @@
 package net.coderbot.iris.compat.dh;
 
 import com.google.common.primitives.Ints;
+import com.gtnewhorizons.angelica.glsm.GLSMEnable;
 import com.gtnewhorizons.angelica.glsm.GLSMPrograms;
+import com.gtnewhorizons.angelica.glsm.RenderSystem;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.mixins.interfaces.EntityRendererAccessor;
 import com.seibel.distanthorizons.api.DhApi;
@@ -45,6 +47,12 @@ public class IrisLodRenderProgram {
     public final int clipDistanceUniform;
     // Textured LODs: 1 while DH's block texture atlas is bound to dhBlockAtlas
     private final int blockAtlasReadyUniform;
+    // NH Upscale near clip: a pack whose DH terrain program declares nhuDhNearClip writes gl_ClipDistance[0] and has no
+    // discard; while that program is bound, clip distance 0 is on and nhuDhNearClip is 1 (0 = pack clips nothing).
+    private final int nearClipUniform;
+    private final boolean isShadowPass;
+    private boolean nearClipOn;
+    private static boolean nearClipEmulatedLogged;
     private final int id;
     private final ProgramUniforms uniforms;
     private final CustomUniforms customUniforms;
@@ -56,6 +64,7 @@ public class IrisLodRenderProgram {
     // This will bind  AbstractVertexAttribute
     private IrisLodRenderProgram(String name, boolean isShadowPass, boolean translucent, BlendModeOverride override, BufferBlendOverride[] bufferBlendOverrides, String vertex, String tessControl, String tessEval, String geometry, String fragment, CustomUniforms customUniforms, DeferredWorldRenderingPipeline pipeline) {
         id = GLSMPrograms.glCreateProgram();
+        this.isShadowPass = isShadowPass;
 
         GLSMPrograms.glBindAttribLocation(this.id, 0, "vPosition");
         GLSMPrograms.glBindAttribLocation(this.id, 1, "iris_color");
@@ -129,6 +138,10 @@ public class IrisLodRenderProgram {
         // Fog/Clip Uniforms
         clipDistanceUniform = tryGetUniformLocation2("clipDistance");
         blockAtlasReadyUniform = tryGetUniformLocation2("iris_dhBlockAtlasReady");
+        nearClipUniform = isShadowPass ? -1 : tryGetUniformLocation2("nhuDhNearClip");
+        if (nearClipUniform != -1) {
+            net.coderbot.iris.Iris.logger.info("Distant Horizons: {} cuts near LODs with a clip plane instead of a discard", name);
+        }
     }
 
     public static IrisLodRenderProgram createProgram(String name, boolean isShadowPass, boolean translucent, ProgramSource source, CustomUniforms uniforms, DeferredWorldRenderingPipeline pipeline) {
@@ -169,6 +182,20 @@ public class IrisLodRenderProgram {
     public void bind() {
         GLSMPrograms.glUseProgram(id);
         if (blend != null) blend.apply();
+        if (nearClipUniform != -1) {
+            // Emulated clip distances (GLES, SDL GPU) cannot clip this program: leave nhuDhNearClip at 0, so the pack
+            // writes a clip distance of 1.0 and nothing is cut.
+            if (RenderSystem.isClipDistanceEmulated()) {
+                if (!nearClipEmulatedLogged) {
+                    nearClipEmulatedLogged = true;
+                    net.coderbot.iris.Iris.logger.warn("Distant Horizons: near LOD clip needs real clip distances; this backend emulates them, so near LODs are not cut");
+                }
+            } else {
+                GLSMPrograms.glUniform1f(nearClipUniform, 1.0f);
+                GLSMEnable.glEnable(GL11.GL_CLIP_PLANE0); // = GL_CLIP_DISTANCE0
+                nearClipOn = true;
+            }
+        }
 
         for (BufferBlendOverride override : bufferBlendOverrides) {
             override.apply();
@@ -176,6 +203,10 @@ public class IrisLodRenderProgram {
     }
 
     public void unbind() {
+        if (nearClipOn) {
+            GLSMEnable.glDisable(GL11.GL_CLIP_PLANE0);
+            nearClipOn = false;
+        }
         GLSMPrograms.glUseProgram(0);
         ProgramUniforms.clearActiveUniforms();
         ProgramSamplers.clearActiveSamplers();
