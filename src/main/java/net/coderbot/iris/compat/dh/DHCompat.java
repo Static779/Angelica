@@ -58,6 +58,12 @@ public class DHCompat {
         try {
             if (dhPresent) {
                 LodRendererEvents.setupEventHandlers();
+                try {
+                    TileMaterialLodBlocks.bind();
+                } catch (Throwable t) {
+                    // older DH builds have no chunk processing event; LODs then keep the carrier block's look
+                    Iris.logger.info("Distant Horizons: this build cannot swap block materials into LODs ({}).", t.toString());
+                }
             }
         } catch (Throwable e) {
             dhPresent = false;

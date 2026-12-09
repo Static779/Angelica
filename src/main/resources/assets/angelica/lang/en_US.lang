@@ -316,6 +316,8 @@ options.angelica.irisLazyRenderTargets.tooltip=Gives colortex buffers the shader
 options.angelica.shadowGraphHorizonScale.off=OFF
 options.angelica.dhTexturedLods=Distant Horizons LOD Textures
 options.angelica.dhTexturedLods.tooltip=With a shader pack, lets nearby and zoomed-in Distant Horizons terrain show real block textures instead of one flat colour per block. Needs Textured LODs on in Distant Horizons and a pack that supports it. Reloads the shader pack when changed. Off = flat colours.
+options.angelica.dhArchitectureBlocks=Distant Horizons Architecture Blocks
+options.angelica.dhArchitectureBlocks.tooltip=Stores ArchitectureCraft shapes in Distant Horizons terrain as the block they are made of, so they get that block's colour instead of a blank one. Far terrain saved earlier changes when its chunk is next updated. Takes effect immediately.
 options.angelica.shadowRefreshOnChunkUpdate=Shadow Refresh On Chunk Update
 options.angelica.shadowRefreshOnChunkUpdate.tooltip=Redraws shadow terrain as soon as a nearby chunk is rebuilt, so shadows follow block changes at once instead of up to 250 ms later. Takes effect immediately.
 options.angelica.shadowRefreshLogging=Shadow Refresh Log

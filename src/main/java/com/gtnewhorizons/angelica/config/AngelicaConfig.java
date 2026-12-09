@@ -504,6 +504,14 @@ public class AngelicaConfig {
     @Config.DefaultBoolean(true)
     public static boolean dhTexturedLods;
 
+    @Config.Comment({
+        "Distant Horizons: store ArchitectureCraft shapes in LODs as the block they are made of, instead of the bare shape",
+        "block (which has no texture of its own). Applies to LODs as Distant Horizons rebuilds them; LODs saved earlier",
+        "change when their chunk is next updated. Switches live, no restart."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean dhArchitectureBlocks;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 
