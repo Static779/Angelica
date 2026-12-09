@@ -43,6 +43,8 @@ public class IrisLodRenderProgram {
     public final int mircoOffsetUniform;
     // Fog/Clip Uniforms
     public final int clipDistanceUniform;
+    // Textured LODs: 1 while DH's block texture atlas is bound to dhBlockAtlas
+    private final int blockAtlasReadyUniform;
     private final int id;
     private final ProgramUniforms uniforms;
     private final CustomUniforms customUniforms;
@@ -112,6 +114,8 @@ public class IrisLodRenderProgram {
         pipeline.addGbufferOrShadowSamplers(samplerBuilder, builder,
             isShadowPass ? pipeline::getFlippedBeforeShadow : () -> translucent ? pipeline.getFlippedAfterTranslucent() : pipeline.getFlippedAfterPrepare(),
             isShadowPass, false, true, false);
+        // DH's block texture atlas for dh_sampleTexture(); only takes a texture unit when the pack actually samples it
+        samplerBuilder.addDynamicSampler(DHCompatInternal::getBlockAtlasTextureId, "dhBlockAtlas");
         customUniforms.mapholderToPass(uniformBuilder, this);
         this.uniforms = uniformBuilder.buildUniforms();
         this.customUniforms = customUniforms;
@@ -124,6 +128,7 @@ public class IrisLodRenderProgram {
 
         // Fog/Clip Uniforms
         clipDistanceUniform = tryGetUniformLocation2("clipDistance");
+        blockAtlasReadyUniform = tryGetUniformLocation2("iris_dhBlockAtlasReady");
     }
 
     public static IrisLodRenderProgram createProgram(String name, boolean isShadowPass, boolean translucent, ProgramSource source, CustomUniforms uniforms, DeferredWorldRenderingPipeline pipeline) {
@@ -199,6 +204,10 @@ public class IrisLodRenderProgram {
         // Fog/Clip Uniforms
         float dhNearClipDistance = DhApi.Delayed.renderProxy.getNearClipPlaneDistanceInBlocks(partialTicks);
         setUniform(clipDistanceUniform, dhNearClipDistance);
+
+        if (blockAtlasReadyUniform != -1) {
+            GLSMPrograms.glUniform1i(blockAtlasReadyUniform, DHCompatInternal.getBlockAtlasTextureId() > 0 ? 1 : 0);
+        }
 
         samplers.update();
         uniforms.update();

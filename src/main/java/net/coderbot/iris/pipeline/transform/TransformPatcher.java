@@ -180,8 +180,10 @@ public class TransformPatcher {
     public static Map<PatchShaderType, String> patchDHTerrain(
         String name, String vertex, String tessControl, String tessEval, String geometry, String fragment,
         Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
+        // LOD texture data goes vertex -> fragment as varyings; a geometry or tessellation stage in between would drop it.
+        final boolean passLodTextureData = geometry == null && tessControl == null && tessEval == null;
         return transform(vertex, geometry, tessControl, tessEval, fragment,
-            new DHParameters(Patch.DH_TERRAIN, textureMap));
+            new DHParameters(Patch.DH_TERRAIN, textureMap, passLodTextureData));
     }
 
 

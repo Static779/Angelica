@@ -38,6 +38,12 @@ public class DHGenericTransformer {
         transformer.rename("gl_ModelViewMatrixInverse", "iris_ModelViewMatrixInverse");
         transformer.rename("gl_ProjectionMatrixInverse", "iris_ProjectionMatrixInverse");
 
+        if (parameters.type == ShaderType.FRAGMENT && !transformer.hasVariable("dh_hasTexture") && !transformer.hasVariable("dh_sampleTexture")) {
+            // Generic objects (clouds, beacons) have no block texture; keep packs that call these under DISTANT_HORIZONS_TEXTURES compiling.
+            transformer.injectFunction("bool dh_hasTexture() { return false; }");
+            transformer.injectFunction("vec4 dh_sampleTexture() { return vec4(0.5, 0.5, 0.5, 0.0); }");
+        }
+
         if (parameters.type == ShaderType.VERTEX) {
             if (transformer.containsCall("ftransform")) {
                 transformer.injectFunction("vec4 ftransform() { return gl_ModelViewProjectionMatrix * gl_Vertex; }");

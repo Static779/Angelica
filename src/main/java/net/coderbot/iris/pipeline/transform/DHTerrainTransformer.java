@@ -1,6 +1,7 @@
 package net.coderbot.iris.pipeline.transform;
 
 import com.gtnewhorizons.angelica.glsm.shader.ShaderType;
+import net.coderbot.iris.pipeline.transform.parameter.DHParameters;
 import net.coderbot.iris.pipeline.transform.parameter.Parameters;
 import org.taumc.glsl.Transformer;
 
@@ -38,6 +39,11 @@ public class DHTerrainTransformer {
         transformer.rename("gl_ModelViewMatrixInverse", "iris_ModelViewMatrixInverse");
         transformer.rename("gl_ProjectionMatrixInverse", "iris_ProjectionMatrixInverse");
 
+        final boolean passLodTextureData = parameters instanceof DHParameters dh && dh.passLodTextureData;
+        if (parameters.type == ShaderType.FRAGMENT) {
+            injectLodTextureFunctions(transformer, passLodTextureData);
+        }
+
         if (parameters.type == ShaderType.VERTEX) {
             if (transformer.containsCall("ftransform")) {
                 transformer.injectFunction("vec4 ftransform() { return gl_ModelViewProjectionMatrix * gl_Vertex; }");
@@ -48,7 +54,7 @@ public class DHTerrainTransformer {
             transformer.injectFunction("vec4 getVertexPosition() { return vec4(modelOffset + _vert_position, 1.0); }");
             transformer.replaceExpression("gl_Vertex", "getVertexPosition()");
 
-            injectVertInit(transformer);
+            injectVertInit(transformer, passLodTextureData);
         } else {
             addIfNotExists(transformer, "iris_ModelViewMatrix", "uniform mat4 iris_ModelViewMatrix;");
             addIfNotExists(transformer, "iris_ProjectionMatrix", "uniform mat4 iris_ProjectionMatrix;");
@@ -58,7 +64,55 @@ public class DHTerrainTransformer {
         ShaderTransformer.applyIntelHd4000Workaround(transformer);
     }
 
+    /**
+     * Textured LODs, same pack-facing contract as upstream Iris: under DISTANT_HORIZONS_TEXTURES a pack may call
+     * dh_hasTexture() and dh_sampleTexture() in its dh_terrain / dh_water fragment shader. The sample is DH's
+     * "colour ratio" tile (0.5 = the LOD's flat colour), so packs apply it as colour * (tile.rgb * 2.0).
+     * DH hands the tile id in irisExtra.zw and the face in irisExtra.y; tiles are 16 px, 256 per atlas row.
+     */
+    private static void injectLodTextureFunctions(Transformer transformer, boolean passLodTextureData) {
+        if (transformer.hasVariable("dh_hasTexture") || transformer.hasVariable("dh_sampleTexture")) {
+            // The pack brings its own; leave it alone.
+            return;
+        }
+        if (!passLodTextureData) {
+            transformer.injectFunction("bool dh_hasTexture() { return false; }");
+            transformer.injectFunction("vec4 dh_sampleTexture() { return vec4(0.5, 0.5, 0.5, 0.0); }");
+            return;
+        }
+        addIfNotExists(transformer, "dhBlockAtlas", "uniform sampler2D dhBlockAtlas;");
+        addIfNotExists(transformer, "iris_dhBlockAtlasReady", "uniform int iris_dhBlockAtlasReady;");
+        addIfNotExists(transformer, "iris_TexId", "flat in uvec2 iris_TexId;");
+        addIfNotExists(transformer, "iris_vBlockPos", "in vec3 iris_vBlockPos;");
+        transformer.injectFunction("bool dh_hasTexture() { return iris_TexId.x != 0u && iris_dhBlockAtlasReady != 0; }");
+        transformer.injectFunction(
+            "vec4 dh_sampleTexture() {"
+                // face uv before fract(), so the derivatives stay smooth across block edges
+                + " vec3 p = iris_vBlockPos;"
+                + " vec2 raw;"
+                + " if (iris_TexId.y == 0u) { raw = vec2(p.x, -p.z); }"        // down
+                + " else if (iris_TexId.y == 1u) { raw = vec2(p.x, p.z); }"    // up
+                + " else if (iris_TexId.y == 2u) { raw = vec2(-p.x, -p.y); }"  // north
+                + " else if (iris_TexId.y == 3u) { raw = vec2(p.x, -p.y); }"   // south
+                + " else if (iris_TexId.y == 4u) { raw = vec2(p.z, -p.y); }"   // west
+                + " else { raw = vec2(-p.z, -p.y); }"                          // east
+                + " vec2 tileScale = 16.0 / vec2(textureSize(dhBlockAtlas, 0));"
+                + " vec2 tileOrigin = vec2(float(iris_TexId.x % 256u), float(iris_TexId.x / 256u)) * tileScale;"
+                + " vec2 gx = dFdx(raw);"
+                + " vec2 gy = dFdy(raw);"
+                // stay at or below mip 3 (2x2 texels per tile); smaller mips would blend neighbouring tiles
+                + " float g = max(dot(gx, gx), dot(gy, gy));"
+                + " if (g > 0.25) { float s = inversesqrt(g * 4.0); gx *= s; gy *= s; }"
+                + " return textureGrad(dhBlockAtlas, tileOrigin + fract(raw) * tileScale, gx * tileScale, gy * tileScale);"
+                + " }"
+        );
+    }
+
     public static void injectVertInit(Transformer transformer) {
+        injectVertInit(transformer, false);
+    }
+
+    public static void injectVertInit(Transformer transformer, boolean passLodTextureData) {
         addIfNotExists(transformer, "_vert_position", "vec3 _vert_position;");
         addIfNotExists(transformer, "_vert_tex_light_coord", "vec2 _vert_tex_light_coord;");
         addIfNotExists(transformer, "dhMaterialId", "int dhMaterialId;");
@@ -69,6 +123,10 @@ public class DHTerrainTransformer {
         addIfNotExists(transformer, "iris_color", "in vec4 iris_color;");
         addIfNotExists(transformer, "vPosition", "in uvec4 vPosition;");
         addIfNotExists(transformer, "irisExtra", "in uvec4 irisExtra;");
+        if (passLodTextureData) {
+            addIfNotExists(transformer, "iris_TexId", "flat out uvec2 iris_TexId;");
+            addIfNotExists(transformer, "iris_vBlockPos", "out vec3 iris_vBlockPos;");
+        }
 
         transformer.injectFunction("const vec3 irisNormals[6] = vec3[](vec3(0,-1,0), vec3(0,1,0), vec3(0,0,-1), vec3(0,0,1), vec3(-1,0,0), vec3(1,0,0));");
         transformer.injectFunction(
@@ -87,6 +145,9 @@ public class DHTerrainTransformer {
                 + " dhMaterialId = int(irisExtra.x);"
                 + " _vert_tex_light_coord = vec2((float(lights / 16u) + 0.5) / 16.0, (mod(float(lights), 16.0) + 0.5) / 16.0);"
                 + " _vert_color = iris_color * iris_ColorModulator;"
+                + (passLodTextureData
+                    ? " iris_vBlockPos = vec3(vPosition.xyz); iris_TexId = uvec2(irisExtra.z | (irisExtra.w << 8u), irisExtra.y);"
+                    : "")
                 + " }"
         );
         transformer.prependMain("_vert_init();");
