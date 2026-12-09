@@ -478,6 +478,15 @@ public class AngelicaConfig {
     @Config.DefaultBoolean(true)
     public static boolean vramLog;
 
+    @Config.Comment({
+        "Lazy render targets: scan the preprocessed shader pack for the colortex buffers it can touch (samplers, images,",
+        "DRAWBUFFERS/RENDERTARGETS, clear/mipmap directives, size.buffer, flip and blend settings) and give every other",
+        "buffer a 1x1 placeholder of the same format instead of a full-screen texture, skipping its per-frame clear.",
+        "Saves VRAM on packs that declare more buffers than they use. Toggling it in the video settings reloads the shader pack."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean irisLazyRenderTargets;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 

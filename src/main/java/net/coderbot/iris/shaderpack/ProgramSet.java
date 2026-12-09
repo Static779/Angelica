@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -553,6 +554,41 @@ public class ProgramSet {
 
 	public PackDirectives getPackDirectives() {
 		return packDirectives;
+	}
+
+	/** Every program source this set read (valid or not), for {@link RenderTargetUsage}. */
+	public List<ProgramSource> getAllProgramSources() {
+		final List<ProgramSource> all = new ArrayList<>();
+		Collections.addAll(all, shadow, shadowSolid, shadowCutout, shadowWater);
+		Collections.addAll(all, shadowcomp);
+		Collections.addAll(all, begin);
+		Collections.addAll(all, prepare);
+		Collections.addAll(all, gbuffersBasic, gbuffersLine, gbuffersBeaconBeam, gbuffersTextured, gbuffersTexturedLit, gbuffersTerrain,
+			gbuffersTerrainSolid, gbuffersTerrainCutout, gbuffersDamagedBlock, gbuffersSkyBasic, gbuffersSkyTextured, gbuffersClouds,
+			gbuffersWeather, gbuffersEntities, gbuffersEntitiesTrans, gbuffersEntitiesGlowing, gbuffersLightning, gbuffersParticles,
+			gbuffersParticlesTrans, gbuffersGlint, gbuffersEntityEyes, gbuffersBlock, gbuffersBlockTrans, gbuffersHand,
+			dhTerrain, dhGeneric, dhWater, dhShadow);
+		Collections.addAll(all, deferred);
+		Collections.addAll(all, gbuffersWater, gbuffersHandWater);
+		Collections.addAll(all, composite);
+		all.add(compositeFinal);
+		all.removeIf(Objects::isNull);
+		return all;
+	}
+
+	/** Every compute source this set read, for {@link RenderTargetUsage}. */
+	public List<ComputeSource> getAllComputeSources() {
+		final List<ComputeSource> all = new ArrayList<>();
+		Collections.addAll(all, shadowCompute);
+		for (ComputeSource[] sources : shadowCompCompute) if (sources != null) Collections.addAll(all, sources);
+		Collections.addAll(all, setup);
+		for (ComputeSource[] sources : beginCompute) if (sources != null) Collections.addAll(all, sources);
+		for (ComputeSource[] sources : prepareCompute) if (sources != null) Collections.addAll(all, sources);
+		for (ComputeSource[] sources : deferredCompute) if (sources != null) Collections.addAll(all, sources);
+		for (ComputeSource[] sources : compositeCompute) if (sources != null) Collections.addAll(all, sources);
+		Collections.addAll(all, finalCompute);
+		all.removeIf(Objects::isNull);
+		return all;
 	}
 
 	public ShaderPack getPack() {

@@ -101,6 +101,7 @@ import net.coderbot.iris.shaderpack.ProgramDirectives;
 import net.coderbot.iris.shaderpack.ProgramFallbackResolver;
 import net.coderbot.iris.shaderpack.ProgramSet;
 import net.coderbot.iris.shaderpack.ProgramSource;
+import net.coderbot.iris.shaderpack.RenderTargetUsage;
 import net.coderbot.iris.shaderpack.loading.ProgramGroup;
 import net.coderbot.iris.shaderpack.loading.ProgramId;
 import net.coderbot.iris.shaderpack.texture.TextureStage;
@@ -368,6 +369,10 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 			final int internalFormat = TextureInfoCache.INSTANCE.getInfo(depthTextureId).getInternalFormat();
 			final DepthBufferFormat depthBufferFormat = DepthBufferFormat.fromGlEnumOrDefault(internalFormat);
 
+			// Lazy render targets: colortex indices the preprocessed pack never references become 1x1 placeholders.
+			RenderTargets.setUsageForNextConstruction(AngelicaConfig.irisLazyRenderTargets
+				? RenderTargetUsage.scan(programs, programs.getPackDirectives().getRenderTargetDirectives().getRenderTargetSettings().size())
+				: null);
 			this.renderTargets = new RenderTargets(main.framebufferWidth, main.framebufferHeight, depthTextureId,
 	            ((IRenderTargetExt)main).iris$getDepthBufferVersion(), depthBufferFormat,
 				programs.getPackDirectives().getRenderTargetDirectives().getRenderTargetSettings(), programs.getPackDirectives());

@@ -108,6 +108,7 @@ import me.flashyreese.mods.reeses_sodium_options.client.gui.ReeseSodiumVideoOpti
 import me.jellysquid.mods.sodium.client.gui.FrameRateOptions;
 import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import net.coderbot.iris.Iris;
+import net.coderbot.iris.shaderpack.RenderTargetUsage;
 
 public final class ClientProxy extends CommonProxy {
 
@@ -369,6 +370,7 @@ public final class ClientProxy extends CommonProxy {
             CloudRenderer.getCloudRenderer().checkSettings();
         }
         TerrainVertexFormats.reloadPackIfPending();
+        RenderTargetUsage.reloadPackIfPending();
     }
 
     // This only disables FOV changes from vanilla, leaving mod FOV changes untouched

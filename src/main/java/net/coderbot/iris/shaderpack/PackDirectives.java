@@ -16,6 +16,8 @@ import net.coderbot.iris.helpers.Tri;
 import net.coderbot.iris.shaderpack.texture.TextureStage;
 import org.joml.Vector2i;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
@@ -248,6 +250,18 @@ public class PackDirectives {
 		});
 
 		return explicitFlips.build();
+	}
+
+	/** Buffer names that have a size.buffer override, for {@link RenderTargetUsage}. */
+	public Set<String> getTextureScaleOverrideNames() {
+		return Collections.unmodifiableSet(scaleOverrides.keySet());
+	}
+
+	/** Buffer names named in any flip.&lt;pass&gt;.&lt;buffer&gt; directive, for {@link RenderTargetUsage}. */
+	public Set<String> getExplicitFlipBufferNames() {
+		final Set<String> names = new HashSet<>();
+		explicitFlips.values().forEach(byBuffer -> names.addAll(byBuffer.keySet()));
+		return names;
 	}
 
 	public Vector2i getTextureScaleOverride(int index, int dimensionX, int dimensionY) {

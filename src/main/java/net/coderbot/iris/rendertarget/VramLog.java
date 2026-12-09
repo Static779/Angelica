@@ -7,6 +7,7 @@ import com.gtnewhorizons.angelica.glsm.texture.DepthBufferFormat;
 import com.gtnewhorizons.angelica.glsm.texture.InternalTextureFormat;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gl.image.GlImage;
+import net.coderbot.iris.shaderpack.RenderTargetUsage;
 import net.coderbot.iris.shadows.ShadowRenderTargets;
 import net.minecraft.launchwrapper.Launch;
 
@@ -29,7 +30,8 @@ import java.util.List;
  * <p>Writes one report when a pipeline is built (pack load, every shader reload, first entry into a dimension) and on
  * every resize: each colortex target (index, format, size, main+alt bytes), the depthtex1/depthtex2 copies, the shadow
  * maps and shadowcolor targets, every custom image, a total, and the driver's free-VRAM reading from
- * GL_NVX_gpu_memory_info. Drivers may commit texture memory only on first use, so the driver reading is taken again
+ * GL_NVX_gpu_memory_info. With lazy render targets on, each colortex line also says whether the target is full size
+ * (and the first thing that references it) or a 1x1 placeholder (and the bytes that saves). Drivers may commit texture memory only on first use, so the driver reading is taken again
  * {@value #SETTLE_FRAMES} frames after each report. Byte counts are nominal (texels x format size); a driver may pad
  * 3-channel formats to 4 channels and add alignment, so the driver reading is the ground truth.
  *
@@ -74,16 +76,37 @@ public final class VramLog {
                 reason, Iris.getCurrentPackName(), Iris.getCurrentDimensionName(), Iris.getShaderPackLoadId(),
                 targets.getCurrentWidth(), targets.getCurrentHeight()));
 
+            final RenderTargetUsage usage = targets.getUsage();
+            lines.add("  lazy render targets: " + (usage == null ? "OFF (every colortex target full size)"
+                : "ON, " + RenderTargetUsage.describe(usage)));
+
             long total = 0;
             long colorTotal = 0;
+            long savedTotal = 0;
+            int placeholders = 0;
             for (int i = 0; i < targets.getRenderTargetCount(); i++) {
                 final RenderTarget target = targets.get(i);
                 final long bytes = 2 * texelBytes(target.getInternalFormat(), target.getWidth(), target.getHeight(), 1);
                 colorTotal += bytes;
-                lines.add(String.format("  colortex%-2d %-16s %5dx%-5d main+alt %9s", i, target.getInternalFormat(),
-                    target.getWidth(), target.getHeight(), mib(bytes)));
+                final String state;
+                if (targets.isPlaceholder(i)) {
+                    final long full = 2 * texelBytes(target.getInternalFormat(), targets.getFullWidth(i), targets.getFullHeight(i), 1);
+                    savedTotal += full - bytes;
+                    placeholders++;
+                    state = String.format("placeholder 1x1, saves %s (full %dx%d)", mib(full - bytes),
+                        targets.getFullWidth(i), targets.getFullHeight(i));
+                } else if (usage != null) {
+                    state = "full (" + usage.getReason(i) + ")";
+                } else {
+                    state = "full";
+                }
+                lines.add(String.format("  colortex%-2d %-16s %5dx%-5d main+alt %9s  %s", i, target.getInternalFormat(),
+                    target.getWidth(), target.getHeight(), mib(bytes), state));
             }
             lines.add(String.format("  colortex total (%d targets): %s", targets.getRenderTargetCount(), mib(colorTotal)));
+            if (usage != null) {
+                lines.add(String.format("  lazy render targets: %d placeholders, saved %s", placeholders, mib(savedTotal)));
+            }
             total += colorTotal;
 
             final DepthBufferFormat copyFormat = targets.getDepthCopyFormat();
