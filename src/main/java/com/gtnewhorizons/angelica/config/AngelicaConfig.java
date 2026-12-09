@@ -440,6 +440,13 @@ public class AngelicaConfig {
     @Config.DefaultBoolean(true)
     public static boolean shadowRefreshOnChunkUpdate;
 
+    @Config.Comment({
+        "Write a once-per-second summary of chunk-update shadow refreshes to logs/angelica-shadow-refresh.log",
+        "(only for seconds with activity; the file starts fresh each launch and stops growing at 4 MB)."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowRefreshLogging;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 

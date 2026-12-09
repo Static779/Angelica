@@ -680,6 +680,22 @@ public class SodiumGameOptionPages {
             groups.add(OptionGroup.createBuilder()
                 .add(shadowGraphAngleDelta)
                 .add(shadowGraphHorizonScale)
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowRefreshOnChunkUpdate"))
+                        .setTooltip(I18n.format("options.angelica.shadowRefreshOnChunkUpdate.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowRefreshOnChunkUpdate = value,
+                            opts -> AngelicaConfig.shadowRefreshOnChunkUpdate)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowRefreshLogging"))
+                        .setTooltip(I18n.format("options.angelica.shadowRefreshLogging.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowRefreshLogging = value,
+                            opts -> AngelicaConfig.shadowRefreshLogging)
+                        .build())
                 .build());
         }
 
