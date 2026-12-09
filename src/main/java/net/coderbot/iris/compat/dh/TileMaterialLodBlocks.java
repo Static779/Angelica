@@ -5,7 +5,6 @@ import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.interfaces.block.IDhApiBlockStateWrapper;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiChunkProcessingEvent;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiEventParam;
-import cpw.mods.fml.common.Loader;
 import net.coderbot.iris.Iris;
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
@@ -34,10 +33,11 @@ final class TileMaterialLodBlocks {
 
     private TileMaterialLodBlocks() {}
 
+    /**
+     * Runs from Iris' early start, before Forge has its mod list, so this cannot ask whether ArchitectureCraft is
+     * installed. The handler tells a shape by its registry name instead, which costs one string compare per block change.
+     */
     static void bind() {
-        if (!Loader.isModLoaded("ArchitectureCraft")) {
-            return;
-        }
         DhApi.events.bind(DhApiChunkProcessingEvent.class, new DhApiChunkProcessingEvent() {
             @Override
             public void blockOrBiomeChangedDuringChunkProcessing(DhApiEventParam<EventParam> event) {
@@ -46,7 +46,7 @@ final class TileMaterialLodBlocks {
                 }
             }
         });
-        Iris.logger.info("Distant Horizons: ArchitectureCraft shapes will use their material in LODs.");
+        Iris.logger.info("Distant Horizons: ArchitectureCraft shapes will use their material in LODs (hook bound).");
     }
 
     static boolean isShapeBlock(String dhSerial) {
