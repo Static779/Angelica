@@ -47,6 +47,9 @@ final class TileMaterialLodBlocks {
             }
         });
         Iris.logger.info("Distant Horizons: ArchitectureCraft shapes will use their material in LODs (hook bound).");
+        if (AngelicaConfig.dhArchitectureLog) {
+            DhArchitectureLog.bound();
+        }
     }
 
     static boolean isShapeBlock(String dhSerial) {
@@ -56,45 +59,73 @@ final class TileMaterialLodBlocks {
     /** Called from DH's worker threads for every block change in every processed chunk, so the common path must stay cheap. */
     private static void swapInMaterial(DhApiChunkProcessingEvent.EventParam param) {
         final IDhApiBlockStateWrapper current = param.currentBlock;
-        if (current == null || param.getBlockOverride() != null || !isShapeBlock(current.getSerialString())) {
+        final String serial = current == null ? null : current.getSerialString();
+        final boolean log = AngelicaConfig.dhArchitectureLog;
+        if (log) {
+            DhArchitectureLog.block(serial);
+        }
+        if (!isShapeBlock(serial)) {
+            return;
+        }
+        final DhArchitectureLog.DhShapeEvent event = log ? new DhArchitectureLog.DhShapeEvent(serial, param.chunkX,
+            param.chunkZ, param.relativeBlockPosX & 15, param.blockPosY, param.relativeBlockPosZ & 15) : null;
+        if (param.getBlockOverride() != null) {
+            note(event, DhArchitectureLog.Step.ALREADY_REPLACED, null);
             return;
         }
         try {
-            if (!(param.levelWrapper.getWrappedMcObject() instanceof World world)) {
+            final Object level = param.levelWrapper.getWrappedMcObject();
+            if (!(level instanceof World world)) {
+                note(event, DhArchitectureLog.Step.NOT_A_WORLD, "level=" + (level == null ? "null" : level.getClass().getName()));
                 return;
             }
             final Chunk chunk = loadedChunk(world, param.chunkX, param.chunkZ);
             if (chunk == null) {
+                note(event, DhArchitectureLog.Step.CHUNK_NOT_LOADED,
+                    "world=" + world.getClass().getSimpleName() + " provider=" + world.getChunkProvider().getClass().getSimpleName());
                 return;
             }
             // Read the map directly: Chunk's own getter would create a missing tile entity from this thread.
             final Object tile = chunk.chunkTileEntityMap.get(
                 new ChunkPosition(param.relativeBlockPosX & 15, param.blockPosY, param.relativeBlockPosZ & 15));
             if (!(tile instanceof TileEntity tileEntity)) {
+                note(event, DhArchitectureLog.Step.NO_TILE_ENTITY, "world=" + world.getClass().getSimpleName()
+                    + " tileEntitiesInChunk=" + chunk.chunkTileEntityMap.size()
+                    + " found=" + (tile == null ? "null" : tile.getClass().getName()));
                 return;
             }
             final NBTTagCompound tag = new NBTTagCompound();
             tileEntity.writeToNBT(tag);
             final String baseName = tag.getString(BASE_NAME_KEY);
             if (baseName.isEmpty()) {
+                note(event, DhArchitectureLog.Step.NO_MATERIAL, "tile=" + tileEntity.getClass().getName() + " saved=" + tag);
                 return;
             }
             final Block base = Block.getBlockFromName(baseName);
             if (base == null || base == Blocks.air) {
+                note(event, DhArchitectureLog.Step.MATERIAL_UNKNOWN, "material=\"" + baseName + "\"");
                 return;
             }
             final int meta = tag.getInteger(BASE_META_KEY) & 15;
             param.setBlockOverride(DhApi.Delayed.wrapperFactory.getBlockStateWrapper(
                 new Object[] { base, meta, Block.getIdFromBlock(base) }, param.levelWrapper));
+            note(event, DhArchitectureLog.Step.SWAPPED, "material=\"" + baseName + "\":" + meta);
             if (!loggedFirstSwap) {
                 loggedFirstSwap = true;
                 Iris.logger.info("Distant Horizons: first ArchitectureCraft shape stored in a LOD as its material ({}:{}).", baseName, meta);
             }
         } catch (Throwable t) {
+            note(event, DhArchitectureLog.Step.FAILED, t.toString());
             if (!loggedFailure) {
                 loggedFailure = true;
                 Iris.logger.warn("Distant Horizons: could not read an ArchitectureCraft shape's material for a LOD; it keeps the old look.", t);
             }
+        }
+    }
+
+    private static void note(DhArchitectureLog.DhShapeEvent event, DhArchitectureLog.Step step, String detail) {
+        if (event != null) {
+            DhArchitectureLog.shape(step, event, detail);
         }
     }
 

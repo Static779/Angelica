@@ -512,6 +512,14 @@ public class AngelicaConfig {
     @Config.DefaultBoolean(true)
     public static boolean dhArchitectureBlocks;
 
+    @Config.Comment({
+        "Write what happens to each ArchitectureCraft shape on its way into a Distant Horizons LOD to",
+        "logs/angelica-dh-architecture.log: the first 60 shapes with the step each stopped at, and totals at most every",
+        "10 seconds while they move. Nothing goes to the main log. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean dhArchitectureLog;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 
