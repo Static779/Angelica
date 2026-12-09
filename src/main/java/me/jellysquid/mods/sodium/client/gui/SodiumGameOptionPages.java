@@ -724,6 +724,14 @@ public class SodiumGameOptionPages {
                         .setBinding((opts, value) -> AngelicaConfig.shadowRefreshLogging = value,
                             opts -> AngelicaConfig.shadowRefreshLogging)
                         .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.terrainDepthPrepass"))
+                        .setTooltip(I18n.format("options.angelica.terrainDepthPrepass.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.terrainDepthPrepass = value,
+                            opts -> AngelicaConfig.terrainDepthPrepass)
+                        .build())
                 .build());
         }
 

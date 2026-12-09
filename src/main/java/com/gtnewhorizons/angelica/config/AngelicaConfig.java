@@ -470,6 +470,15 @@ public class AngelicaConfig {
     @Config.DefaultBoolean(true)
     public static boolean shadowRefreshLogging;
 
+    @Config.Comment({
+        "Draw the solid and cutout terrain layers depth-first, then shade only the front-most surface of each pixel.",
+        "Only does anything with a shader pack whose terrain program declares 'uniform int nhTerrainPrepass'",
+        "(0 = normal, 1 = depth-only draw, 2 = colour draw on the stored depth). Switches live, no restart.",
+        "State changes are written to logs/angelica-terrain-prepass.log."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean terrainDepthPrepass;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 

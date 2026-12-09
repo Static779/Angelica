@@ -4,6 +4,7 @@ import com.gtnewhorizons.angelica.glsm.GLSMRasterizer;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
 import com.gtnewhorizons.angelica.mixins.interfaces.EntityRendererAccessor;
+import com.gtnewhorizons.angelica.rendering.celeritas.TerrainDepthPrepass;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gl.blending.BlendModeOverride;
 import net.coderbot.iris.gl.blending.BufferBlendOverride;
@@ -11,6 +12,7 @@ import net.coderbot.iris.gl.framebuffer.GlFramebuffer;
 import net.coderbot.iris.gl.program.ProgramImages;
 import net.coderbot.iris.gl.program.ProgramSamplers;
 import net.coderbot.iris.gl.program.ProgramUniforms;
+import com.gtnewhorizons.angelica.glsm.shader.UniformType;
 import net.coderbot.iris.pipeline.WorldRenderingPipeline;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shadows.ShadowRenderingState;
@@ -19,6 +21,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderBindingContext;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloat3v;
+import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformInt;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix3f;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix4f;
 import org.embeddedt.embeddium.impl.gl.tessellation.GlPrimitiveType;
@@ -55,6 +58,8 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
     private final GlUniformFloat3v uniformRegionOffset;
     @Nullable
     private final GlUniformMatrix4f uniformLightmapTextureMatrix;
+    @Nullable
+    private final GlUniformInt uniformTerrainPrepass;
 
     // Iris program state
     private final ProgramUniforms irisProgramUniforms;
@@ -88,6 +93,8 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         this.uniformNormalMatrix = context.bindUniformIfPresent("iris_NormalMatrix", GlUniformMatrix3f::new);
         this.uniformRegionOffset = context.bindUniformIfPresent("u_RegionOffset", GlUniformFloat3v::new);
         this.uniformLightmapTextureMatrix = context.bindUniformIfPresent("iris_LightmapTextureMatrix", GlUniformMatrix4f::new);
+        // Opt-in for the terrain depth prepass; never offered to shadow programs.
+        this.uniformTerrainPrepass = isShadowPass ? null : context.bindUniformIfPresent(TerrainDepthPrepass.UNIFORM, GlUniformInt::new);
 
         this.blendModeOverride = blendModeOverride;
         this.bufferBlendOverrides = bufferBlendOverrides;
@@ -95,6 +102,7 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         this.customUniforms = customUniforms;
 
         final ProgramUniforms.Builder builder = pipeline.initUniforms(handle);
+        builder.externallyManagedUniform(TerrainDepthPrepass.UNIFORM, UniformType.INT);
         customUniforms.mapholderToPass(builder, this);
         this.irisProgramUniforms = builder.buildUniforms();
         this.irisProgramSamplers = isShadowPass ? pipeline.initShadowSamplers(handle) : pipeline.initTerrainSamplers(handle);
@@ -115,6 +123,10 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         // through the per-program dirtyUniforms swap in non-GL backends.
         if (uniformLightmapTextureMatrix != null) {
             uniformLightmapTextureMatrix.set(GLSMTextures.getTextures().getTextureUnitMatrix(1));
+        }
+
+        if (uniformTerrainPrepass != null) {
+            uniformTerrainPrepass.setInt(TerrainDepthPrepass.phase());
         }
 
         GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + IrisSamplers.ALBEDO_TEXTURE_UNIT);
@@ -152,6 +164,11 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         if (Tracy.ENABLED) Tracy.beginZone(Z_IRIS_SETUP_CUSTOM);
         customUniforms.push(this);
         if (Tracy.ENABLED) Tracy.endZone();
+    }
+
+    /** True when the pack's terrain program declares the prepass uniform, i.e. it has a depth-only path. */
+    public boolean supportsDepthPrepass() {
+        return uniformTerrainPrepass != null;
     }
 
     @Override
