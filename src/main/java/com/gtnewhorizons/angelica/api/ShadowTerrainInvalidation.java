@@ -1,6 +1,7 @@
 package com.gtnewhorizons.angelica.api;
 
 import com.gtnewhorizons.angelica.config.AngelicaConfig;
+import net.coderbot.iris.shadows.ShadowRefreshLog;
 
 /**
  * Keeps the shadow pass's saved terrain copy in step with chunk rebuilds.
@@ -43,6 +44,9 @@ public final class ShadowTerrainInvalidation {
     /** Replace the listener; null restores {@link #DEFAULT}. */
     public static void setListener(SectionListener newListener) {
         listener = newListener == null ? DEFAULT : newListener;
+        ShadowRefreshLog.note(listener == DEFAULT
+            ? "Built-in listener restored"
+            : "External listener installed: " + listener.getClass().getName());
     }
 
     public static SectionListener getListener() {
@@ -67,6 +71,7 @@ public final class ShadowTerrainInvalidation {
     public static void onSectionRebuilt(int sectionX, int sectionY, int sectionZ) {
         final SectionListener current = listener;
         if (current == DEFAULT && !AngelicaConfig.shadowRefreshOnChunkUpdate) return;
+        ShadowRefreshLog.sectionRebuilt();
         current.onSectionRebuilt(sectionX, sectionY, sectionZ);
     }
 
@@ -87,6 +92,7 @@ public final class ShadowTerrainInvalidation {
 
     private static void invalidateIfInRange(int sectionX, int sectionY, int sectionZ) {
         if (Double.isNaN(centerX) || !(shadowDistance > 0.0)) {
+            ShadowRefreshLog.inRange();
             invalidate(); // no shadow pass yet, or no usable distance: be safe
             return;
         }
@@ -94,6 +100,11 @@ public final class ShadowTerrainInvalidation {
         final double dy = (sectionY << 4) + 8.0 - centerY;
         final double dz = (sectionZ << 4) + 8.0 - centerZ;
         final double reach = shadowDistance * RANGE_FACTOR + RANGE_MARGIN;
-        if (dx * dx + dy * dy + dz * dz <= reach * reach) invalidate();
+        if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+            ShadowRefreshLog.inRange();
+            invalidate();
+        } else {
+            ShadowRefreshLog.outOfRange();
+        }
     }
 }

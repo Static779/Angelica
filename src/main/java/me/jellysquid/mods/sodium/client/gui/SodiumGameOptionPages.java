@@ -692,6 +692,38 @@ public class SodiumGameOptionPages {
                 .add(shadowGraphAngleDelta)
                 .add(shadowGraphHorizonScale)
                 .add(shadowTerrainReuse)
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowTerrainReuseWithVoxelCompute"))
+                        .setTooltip(I18n.format("options.angelica.shadowTerrainReuseWithVoxelCompute.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowTerrainReuseWithVoxelCompute = value,
+                            opts -> AngelicaConfig.shadowTerrainReuseWithVoxelCompute)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowRelayLogging"))
+                        .setTooltip(I18n.format("options.angelica.shadowRelayLogging.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowRelayLogging = value,
+                            opts -> AngelicaConfig.shadowRelayLogging)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowRefreshOnChunkUpdate"))
+                        .setTooltip(I18n.format("options.angelica.shadowRefreshOnChunkUpdate.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowRefreshOnChunkUpdate = value,
+                            opts -> AngelicaConfig.shadowRefreshOnChunkUpdate)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowRefreshLogging"))
+                        .setTooltip(I18n.format("options.angelica.shadowRefreshLogging.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowRefreshLogging = value,
+                            opts -> AngelicaConfig.shadowRefreshLogging)
+                        .build())
                 .build());
         }
 

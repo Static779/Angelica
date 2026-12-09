@@ -2,6 +2,9 @@ package net.coderbot.iris.pipeline;
 
 import com.google.common.collect.ImmutableList;
 import com.gtnewhorizons.angelica.api.ShadowTerrainInvalidation;
+import net.coderbot.iris.shadows.ShadowRefreshLog;
+import net.coderbot.iris.shadows.ShadowRelayLog;
+import com.gtnewhorizons.angelica.glsm.backend.BackendManager;
 import com.gtnewhorizons.angelica.compat.mojang.Camera;
 import com.gtnewhorizons.angelica.compat.mojang.GameModeUtil;
 import com.gtnewhorizons.angelica.compat.toremove.MatrixStack;
@@ -275,8 +278,37 @@ public class ShadowRenderer {
 	private final boolean packAllowsTerrainReuse;
 
 	public boolean shadowTerrainAlwaysRelays() {
-		return !shouldRenderTerrain || voxelizationActive()
-			|| (shadowWritesImages && !(packAllowsTerrainReuse && AngelicaConfig.shadowTerrainReuseForImagePacks));
+		return alwaysRelayReason() != ShadowRelayLog.Always.NONE;
+	}
+
+	/** Why every shadow pass must redraw terrain, or NONE when the cached snapshot may be reused. */
+	private ShadowRelayLog.Always alwaysRelayReason() {
+		if (!shouldRenderTerrain) return ShadowRelayLog.Always.PACK_DISABLES_TERRAIN;
+		final boolean reuseAllowed = packAllowsTerrainReuse && AngelicaConfig.shadowTerrainReuseForImagePacks;
+		// SDL-GPU turns shadow-pass voxelization into a compute pass that runs while terrain is drawn. A pack that keeps
+		// its voxel grid between frames (and opted in) is fine with that pass running only on redraws.
+		if (voxelizationActive() && !(reuseAllowed && AngelicaConfig.shadowTerrainReuseWithVoxelCompute)) {
+			if (!packAllowsTerrainReuse) return ShadowRelayLog.Always.VOXEL_COMPUTE_NO_PACK_OPT_IN;
+			if (!AngelicaConfig.shadowTerrainReuseForImagePacks) return ShadowRelayLog.Always.VOXEL_COMPUTE_REUSE_OFF;
+			return ShadowRelayLog.Always.VOXEL_COMPUTE_TOGGLE_OFF;
+		}
+		if (shadowWritesImages && !reuseAllowed) {
+			return packAllowsTerrainReuse ? ShadowRelayLog.Always.IMAGES_REUSE_OFF : ShadowRelayLog.Always.IMAGES_NO_PACK_OPT_IN;
+		}
+		return ShadowRelayLog.Always.NONE;
+	}
+
+	private int relayStateBits() {
+		int bits = 0;
+		if (shouldRenderTerrain) bits |= ShadowRelayLog.S_TERRAIN;
+		if (shadowWritesImages) bits |= ShadowRelayLog.S_IMAGES;
+		if (packAllowsTerrainReuse) bits |= ShadowRelayLog.S_PACK_OPT_IN;
+		if (voxelizationActive()) bits |= ShadowRelayLog.S_VOXEL_COMPUTE;
+		if (BackendManager.RENDER_BACKEND.isSDLGPU()) bits |= ShadowRelayLog.S_SDL_GPU;
+		if (AngelicaConfig.shadowTerrainReuseForImagePacks) bits |= ShadowRelayLog.S_REUSE_TOGGLE;
+		if (AngelicaConfig.shadowTerrainReuseWithVoxelCompute) bits |= ShadowRelayLog.S_VOXEL_TOGGLE;
+		if (ShadowTerrainInvalidation.isExternallyGated()) bits |= ShadowRelayLog.S_EXTERNAL_GATE;
+		return bits;
 	}
 
 	public static boolean shadowGraphGateIsNotBypassed() {
@@ -923,12 +955,19 @@ public class ShadowRenderer {
 
 		// Consumed every pass, so a rebuild reported while another trigger already relays doesn't cause a second redraw.
 		final boolean chunkRebuilt = ShadowTerrainInvalidation.consumeStale();
-		final boolean relayTerrain = shadowTerrainAlwaysRelays()
-			|| chunkRebuilt
-			|| !targets.isTerrainSnapshotValid()
+		final ShadowRelayLog.Always alwaysReason = alwaysRelayReason();
+		final boolean snapshotInvalid = !targets.isTerrainSnapshotValid();
+		final boolean ageExpired = !ShadowTerrainInvalidation.isExternallyGated() && frameNanos - lastRelayNanos >= SHADOW_RELAY_MAX_AGE_NANOS;
+		final boolean otherTrigger = alwaysReason != ShadowRelayLog.Always.NONE
+			|| snapshotInvalid
 			|| newShadowLists
 			|| shadowGraphDirty
-			|| (!ShadowTerrainInvalidation.isExternallyGated() && frameNanos - lastRelayNanos >= SHADOW_RELAY_MAX_AGE_NANOS);
+			|| ageExpired;
+		final boolean relayTerrain = otherTrigger || chunkRebuilt;
+		ShadowRefreshLog.pass(chunkRebuilt, otherTrigger);
+		if (AngelicaConfig.shadowRelayLogging) {
+			ShadowRelayLog.pass(relayStateBits(), alwaysReason, chunkRebuilt, snapshotInvalid, newShadowLists, shadowGraphDirty, ageExpired, relayTerrain);
+		}
 		if (relayTerrain) {
 			SHADOW_TERRAIN_GEN++;
 			// New lists draw at the angle they were searched at, unless the gate already wants a newer search.

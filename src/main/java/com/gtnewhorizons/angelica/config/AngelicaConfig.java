@@ -448,6 +448,28 @@ public class AngelicaConfig {
     @Config.DefaultBoolean(true)
     public static boolean shadowTerrainReuseForImagePacks;
 
+    @Config.Comment({
+        "Also let opted-in packs reuse cached shadow terrain when Angelica turns their shadow-pass voxelization into a",
+        "compute pass (SDL-GPU backend). Without this, that compute pass forces a full shadow terrain redraw every frame.",
+        "Only has an effect while shadowTerrainReuseForImagePacks is on. Applies immediately."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowTerrainReuseWithVoxelCompute;
+
+    @Config.Comment({
+        "Write a once-per-second summary of why shadow terrain was redrawn to logs/angelica-shadow-relay.log",
+        "(the file starts fresh each launch and stops growing at 4 MB)."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowRelayLogging;
+
+    @Config.Comment({
+        "Write a once-per-second summary of chunk-update shadow refreshes to logs/angelica-shadow-refresh.log",
+        "(only for seconds with activity; the file starts fresh each launch and stops growing at 4 MB)."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowRefreshLogging;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 
