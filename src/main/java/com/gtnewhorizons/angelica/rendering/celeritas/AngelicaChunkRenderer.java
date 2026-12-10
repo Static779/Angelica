@@ -355,10 +355,8 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
             TerrainDepthPrepass.record(renderPass.name(), false, "toggle off");
             return false;
         }
-        if (renderPass == AngelicaRenderPassConfiguration.SOLID_PASS && !AngelicaConfig.terrainDepthPrepassSolid) {
-            TerrainDepthPrepass.record(renderPass.name(), false, "solid layer drawn plainly (terrainDepthPrepassSolid off)");
-            return false;
-        }
+        // Not recorded: a plain solid layer is the normal ON state, and recording it would flip the logged state every frame.
+        if (renderPass == AngelicaRenderPassConfiguration.SOLID_PASS && !AngelicaConfig.terrainDepthPrepassSolid) return false;
         final String why = depthPrepassBlocker(renderPass);
         TerrainDepthPrepass.record(renderPass.name(), why == null, why);
         return why == null;
