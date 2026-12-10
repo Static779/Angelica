@@ -23,6 +23,7 @@ import net.coderbot.iris.pipeline.transform.PatchShaderType;
 import net.coderbot.iris.pipeline.transform.TransformPatcher;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shaderpack.ProgramSource;
+import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import net.coderbot.iris.uniforms.CommonUniforms;
 import net.coderbot.iris.uniforms.builtin.BuiltinReplacementUniforms;
 import net.coderbot.iris.uniforms.custom.CustomUniforms;
@@ -123,8 +124,12 @@ public class IrisLodRenderProgram {
         pipeline.addGbufferOrShadowSamplers(samplerBuilder, builder,
             isShadowPass ? pipeline::getFlippedBeforeShadow : () -> translucent ? pipeline.getFlippedAfterTranslucent() : pipeline.getFlippedAfterPrepare(),
             isShadowPass, false, true, false);
-        // DH's block texture atlas for dh_sampleTexture(); only takes a texture unit when the pack actually samples it
-        samplerBuilder.addDynamicSampler(DHCompatInternal::getBlockAtlasTextureId, "dhBlockAtlas");
+        // DH's block texture atlas for dh_sampleTexture(); only takes a texture unit when the pack actually samples it.
+        // Sampled with the same sampler as the near terrain atlas, so LOD faces get the same anisotropic filtering
+        // (Video Settings > Texture Filtering). DH's own texture parameters have none, which made ground LODs seen at a
+        // low angle fall to the blurriest mip and look flat.
+        samplerBuilder.addDynamicSampler(TextureType.TEXTURE_2D, DHCompatInternal::getBlockAtlasTextureId,
+            () -> IrisSamplers.getTerrainSampler(SodiumGameOptions.resolvedAnisotropicFiltering()), "dhBlockAtlas");
         customUniforms.mapholderToPass(uniformBuilder, this);
         this.uniforms = uniformBuilder.buildUniforms();
         this.customUniforms = customUniforms;
