@@ -71,6 +71,8 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
     private static final Tracy.ZoneId Z_CHUNK_ASSEMBLE_REGION = Tracy.zoneId("chunkAssembleRegion", Tracy.COLOR_TERRAIN);
 
     private GlProgram<ChunkShaderInterface> irisProgram;
+    /** Set when this frame's cutout depth was drawn before the solid layer; cleared by the cutout layer's draw. */
+    private boolean cutoutDepthDrawn;
     private boolean terrainSamplerBound;
     private final GpuTerrainCuller culler;
     private final SdlShadowVoxelizationSink shadowVoxelSink = new SdlShadowVoxelizationSink();
@@ -298,13 +300,27 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
     @Override
     public void render(ChunkRenderMatrices matrices, CommandList commandList, ChunkRenderListIterable renderLists,
                        TerrainRenderPass renderPass, CameraTransform occlusionCamera, CameraTransform camera) {
+        if (renderPass == AngelicaRenderPassConfiguration.SOLID_PASS) {
+            // Cutout depth first: the solid layer is then tested against the cutout layer's depth, so ground and
+            // walls hidden behind leaves, grass and crops are rejected before the pack shades them.
+            cutoutDepthDrawn = cutoutFirstWanted(renderLists)
+                && drawCutoutDepthFirst(matrices, commandList, renderLists, occlusionCamera, camera);
+        }
+        final boolean cutoutColorOnly = renderPass == AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS && cutoutDepthDrawn;
+        if (renderPass == AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS) cutoutDepthDrawn = false;
+
         if (culler != null) {
             culler.beginRenderPass(matrices, renderLists, renderPass, occlusionCamera, camera, useBlockFaceCulling());
         }
 
         try {
             voxelizeShadowTerrain(matrices, renderLists, renderPass, occlusionCamera, camera);
-            if (useDepthPrepass(renderLists, renderPass)) {
+            if (cutoutColorOnly) {
+                // Its depth was drawn before the solid layer: only the colour draw is left.
+                TerrainDepthPrepass.record(renderPass.name(), true, null);
+                TerrainDepthPrepass.setPhase(TerrainDepthPrepass.COLOR);
+                super.render(matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
+            } else if (useDepthPrepass(renderLists, renderPass)) {
                 // Same program, same vertices, drawn twice: depth first, then colour only where depth matches.
                 TerrainDepthPrepass.setPhase(TerrainDepthPrepass.DEPTH_ONLY);
                 super.render(matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
@@ -339,9 +355,53 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
             TerrainDepthPrepass.record(renderPass.name(), false, "toggle off");
             return false;
         }
+        if (renderPass == AngelicaRenderPassConfiguration.SOLID_PASS && !AngelicaConfig.terrainDepthPrepassSolid) {
+            TerrainDepthPrepass.record(renderPass.name(), false, "solid layer drawn plainly (terrainDepthPrepassSolid off)");
+            return false;
+        }
         final String why = depthPrepassBlocker(renderPass);
         TerrainDepthPrepass.record(renderPass.name(), why == null, why);
         return why == null;
+    }
+
+    /** Whether this frame draws the cutout layer's depth before the solid layer (main view, toggle and option on). */
+    private boolean cutoutFirstWanted(ChunkRenderListIterable renderLists) {
+        if (!AngelicaConfig.terrainDepthPrepass || !AngelicaConfig.terrainDepthPrepassCutoutFirst) return false;
+        if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) return false;
+        final TerrainRenderPass cutout = AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS;
+        return cutout != null && renderLists.hasPass(cutout);
+    }
+
+    /**
+     * Draws the cutout layer depth-only (pack phase {@link TerrainDepthPrepass#DEPTH_ONLY}) ahead of the solid layer.
+     * The cutout layer's own call later draws only its colour, with depth EQUAL. Returns false, having drawn nothing,
+     * when the prepass cannot run for the cutout layer; the cutout layer is then drawn the usual way.
+     */
+    private boolean drawCutoutDepthFirst(ChunkRenderMatrices matrices, CommandList commandList, ChunkRenderListIterable renderLists,
+                                         CameraTransform occlusionCamera, CameraTransform camera) {
+        final TerrainRenderPass cutout = AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS;
+        if (culler != null) {
+            culler.beginRenderPass(matrices, renderLists, cutout, occlusionCamera, camera, useBlockFaceCulling());
+        }
+        try {
+            final String why = depthPrepassBlocker(cutout);
+            if (why != null) {
+                TerrainDepthPrepass.record(cutout.name() + " (depth first)", false, why);
+                return false;
+            }
+            TerrainDepthPrepass.setPhase(TerrainDepthPrepass.DEPTH_ONLY);
+            super.render(matrices, commandList, renderLists, cutout, occlusionCamera, camera);
+            return true;
+        } finally {
+            TerrainDepthPrepass.setPhase(TerrainDepthPrepass.OFF);
+            try {
+                if (irisProgram != null) endIrisPass(cutout);
+            } finally {
+                TerrainDepthPrepass.restoreState();
+                unbindTerrainSampler();
+                if (culler != null) culler.endPass();
+            }
+        }
     }
 
     private @Nullable String depthPrepassBlocker(TerrainRenderPass renderPass) {

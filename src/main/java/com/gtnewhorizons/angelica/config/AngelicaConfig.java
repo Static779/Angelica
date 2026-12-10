@@ -484,6 +484,21 @@ public class AngelicaConfig {
     public static boolean terrainDepthPrepass;
 
     @Config.Comment({
+        "With Terrain Depth Prepass on: draw the cutout layer's depth (leaves, grass, crops) before the solid layer, so solid",
+        "surfaces hidden behind foliage are not shaded either; the cutout layer then draws only its colour. Off = the older",
+        "per-layer order (each layer depth then colour). Switches live."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean terrainDepthPrepassCutoutFirst;
+
+    @Config.Comment({
+        "With Terrain Depth Prepass on: give the solid layer its own depth-only draw as well. Measured as no gain (solid",
+        "terrain is drawn front to back, so it hardly overdraws itself) at the cost of a second geometry pass. Switches live."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean terrainDepthPrepassSolid;
+
+    @Config.Comment({
         "Write the shader pipeline's VRAM use to logs/angelica-vram.log when a pack loads, on every shader reload and on",
         "every resize: each colortex target, shadow maps, custom images, a total, and the driver's free-VRAM reading",
         "(GL_NVX_gpu_memory_info, NVIDIA only). Writes nothing per frame. Applies immediately."
