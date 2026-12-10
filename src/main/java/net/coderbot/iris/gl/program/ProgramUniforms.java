@@ -40,6 +40,9 @@ public class ProgramUniforms {
 	private ImmutableList<Uniform> once;
 	long lastTick = -1;
 	int lastFrame = -1;
+	private int lastPerFrameEpoch;
+	/** Bumped when a per-frame value changes mid-frame, so programs that already uploaded it this frame read it again. */
+	private static int perFrameEpoch;
 	private boolean hasDeferredUploads;
 
 	public ProgramUniforms(int program, ImmutableList<Uniform> once, ImmutableList<Uniform> perTick, ImmutableList<Uniform> perFrame,
@@ -106,10 +109,22 @@ public class ProgramUniforms {
 		// TODO: Move the frame counter to a different place?
 		int currentFrame = SystemTimeUniforms.COUNTER.getAsInt();
 
-		if (lastFrame != currentFrame) {
+		if (lastFrame != currentFrame || lastPerFrameEpoch != perFrameEpoch) {
 			lastFrame = currentFrame;
+			lastPerFrameEpoch = perFrameEpoch;
 
 			updateStage(perFrame);
+		}
+	}
+
+	/**
+	 * Call after a per-frame uniform's source changes mid-frame. Every program reads its per-frame uniforms again on its
+	 * next update, and the bound program does so now, so draws after this point see the new value.
+	 */
+	public static void invalidatePerFrame() {
+		perFrameEpoch++;
+		if (active != null) {
+			active.update();
 		}
 	}
 
