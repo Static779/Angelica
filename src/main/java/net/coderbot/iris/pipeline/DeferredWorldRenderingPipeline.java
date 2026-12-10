@@ -1476,6 +1476,26 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 		return customUniforms;
 	}
 
+	/**
+	 * The shadow pass bumped angelica_shadowTerrainGen after this frame's custom uniforms were read. Every pass that
+	 * pushes from here on gets the new value; the pass already bound (the shadow program, bound before the shadow
+	 * renderer runs) is pushed again now, so its draws before its next bind see it too.
+	 */
+	public void onShadowTerrainGenChanged() {
+		customUniforms.refreshInput("angelica_shadowTerrainGen");
+		final Pass pass = current;
+		if (pass == null) return;
+		final Program live = pass.liveProgram;
+		if (live != null && GLSMPrograms.getActiveProgram() == live.getProgramId()) {
+			final boolean suspended = GLStateManager.suspendExitCapture();
+			try {
+				customUniforms.push(live == pass.program ? pass : live);
+			} finally {
+				GLStateManager.resumeExitCapture(suspended);
+			}
+		}
+	}
+
 	public GlFramebuffer createDHFramebuffer(ProgramSource sources, boolean trans) {
 		return renderTargets.createDHFramebuffer(trans ? flippedAfterTranslucent : flippedAfterPrepare,
 			sources.getDirectives().getDrawBuffers());

@@ -973,7 +973,7 @@ public class ShadowRenderer {
 			// Custom uniforms are read once at the start of the frame, so every program would otherwise draw this
 			// redraw's terrain, and read it back for the rest of the frame, with the previous generation.
 			if (Iris.getPipelineManager().getPipelineNullable() instanceof DeferredWorldRenderingPipeline deferred) {
-				deferred.getCustomUniforms().refreshInput("angelica_shadowTerrainGen");
+				deferred.onShadowTerrainGenChanged();
 			}
 			// New lists draw at the angle they were searched at, unless the gate already wants a newer search.
 			relayShadowAngle = newShadowLists && !shadowGraphDirty ? searchedShadowAngle : currentShadowAngle;
