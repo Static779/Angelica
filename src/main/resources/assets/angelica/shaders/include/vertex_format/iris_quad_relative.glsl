@@ -19,8 +19,9 @@ vec4 iris_ComputeMidBlock() {
     return vec4((block + 0.5 - _vert_position) * 64.0, float(_iris_extension_field(info, IRIS_LIGHT_SHIFT, IRIS_LIGHT_BITS)));
 }
 
-ivec2 iris_ComputeEntity() {
+// x block id, y render type, z 1 on geometry drawn under a material override (LittleTiles tiles)
+ivec3 iris_ComputeEntity() {
     uint info = _iris_extension();
     int blockId = int(info << (32u - IRIS_BLOCK_ID_SHIFT - IRIS_BLOCK_ID_BITS)) >> (32u - IRIS_BLOCK_ID_BITS);
-    return ivec2(blockId, _iris_extension_field(info, IRIS_RENDER_TYPE_SHIFT, IRIS_RENDER_TYPE_BITS));
+    return ivec3(blockId, _iris_extension_field(info, IRIS_RENDER_TYPE_SHIFT, IRIS_RENDER_TYPE_BITS), _iris_extension_field(info, IRIS_MATERIAL_OVERRIDE_SHIFT, 1u));
 }

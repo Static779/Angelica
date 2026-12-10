@@ -254,6 +254,7 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
             final int shaderOverrideBlockId = shaderOverrideBlockIds[vertexOffset + quadIdx * 4];
             blockRenderContext.blockId = shaderOverrideBlockId == StateAwareTessellator.UNMAPPED_SHADER_BLOCK_ID
                 ? -1 : shaderOverrideBlockId != -1 ? (short) shaderOverrideBlockId : originalBlockId;
+            blockRenderContext.materialOverride = shaderOverrideBlockId != -1;
 
             if (correctMaterial != material && builder.getEncoder() instanceof ContextAwareChunkVertexEncoder iris) {
                 iris.setContext(blockRenderContext);

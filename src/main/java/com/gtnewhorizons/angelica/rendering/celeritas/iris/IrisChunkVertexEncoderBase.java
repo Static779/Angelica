@@ -28,6 +28,7 @@ abstract class IrisChunkVertexEncoderBase implements ContextAwareChunkVertexEnco
     public final void prepareToRenderBlock(BlockRenderContext ctx, Block block, int metadata, short renderType, byte lightValue) {
         this.context = ctx;
         ctx.blockId = (short) lookup(block, metadata);
+        ctx.materialOverride = false;
         ctx.renderType = renderType;
         ctx.lightValue = lightValue;
     }
@@ -36,6 +37,7 @@ abstract class IrisChunkVertexEncoderBase implements ContextAwareChunkVertexEnco
     public final void prepareToRenderFluid(BlockRenderContext ctx, Block block, int metadata, byte lightValue) {
         this.context = ctx;
         ctx.blockId = fluidId(block, metadata);
+        ctx.materialOverride = false;
         ctx.renderType = ExtendedDataHelper.FLUID_RENDER_TYPE;
         ctx.lightValue = lightValue;
     }

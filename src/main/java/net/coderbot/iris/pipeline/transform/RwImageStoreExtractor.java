@@ -1219,7 +1219,7 @@ public final class RwImageStoreExtractor {
             "vec3(float(_vg_si8(_vg_vbuf.data[base + 9u])) * (1.0/127.0), float(_vg_si8(_vg_vbuf.data[base + 9u] >> 8)) * (1.0/127.0), float(_vg_si8(_vg_vbuf.data[base + 9u] >> 16)) * (1.0/127.0))"));
 
         addAttr(m, new AttributeSlot("mc_Entity", "vec4", 40,
-            "vec4(float(_vg_vbuf.data[base + 10u]), 0.0, 0.0, 0.0)"));
+            "vec4(float(_vg_vbuf.data[base + 10u] & 0x3FFFFFFFu), 0.0, 0.0, 0.0)"));
         addAttr(m, new AttributeSlot("mc_Entity", "uint", 40,
             "_vg_vbuf.data[base + 10u]"));
 

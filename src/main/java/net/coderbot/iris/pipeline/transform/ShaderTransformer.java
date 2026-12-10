@@ -656,7 +656,7 @@ public class ShaderTransformer {
                     inputs.add("gl_MultiTexCoord3");
                     if (GlslAstHelpers.globalInitializersRead(transformer, inputs)) RwImageStoreExtractor.hoistNonConstGlobalInitializers(transformer, true);
                     replaceInput(transformer, "at_midBlock", "iris_ComputeMidBlock()", "vec4");
-                    replaceInput(transformer, "mc_Entity", "iris_ComputeEntity()", "ivec2");
+                    replaceInput(transformer, "mc_Entity", "iris_ComputeEntity()", "ivec3");
                 }
                 patchMultiTexCoord3(transformer, parameters);
                 CeleritasTransformer.transform(transformer, parameters, versionInt);
@@ -732,7 +732,8 @@ public class ShaderTransformer {
 
     /**
      * Replaces shader-declared mc_Entity (vec2/ivec2/float/int/etc.) with upstream-compatible unpacking
-     * from a single uint attribute. The uint is packed as ((blockId + 1) << 1) | (renderType & 1).
+     * from a single uint attribute. The uint is packed as ((blockId + 1) << 1) | (renderType & 1), plus bit 30 on
+     * geometry under a material override (LittleTiles tiles), unpacked as the third component.
      */
     public static void replaceMCEntity(Transformer transformer, Parameters parameters) {
         if (parameters.type != ShaderType.VERTEX) return;
@@ -747,31 +748,31 @@ public class ShaderTransformer {
             case GLSLLexer.BOOL:
                 return;
             case GLSLLexer.FLOAT:
-                transformer.injectFunction("float iris_Entity = float(int(mc_Entity >> 1u) - 1);");
+                transformer.injectFunction("float iris_Entity = float(int((mc_Entity >> 1u) & 0xFFFFu) - 1);");
                 break;
             case GLSLLexer.VEC2:
-                transformer.injectFunction("vec2 iris_Entity = vec2(int(mc_Entity >> 1u) - 1, mc_Entity & 1u);");
+                transformer.injectFunction("vec2 iris_Entity = vec2(int((mc_Entity >> 1u) & 0xFFFFu) - 1, mc_Entity & 1u);");
                 break;
             case GLSLLexer.VEC3:
-                transformer.injectFunction("vec3 iris_Entity = vec3(int(mc_Entity >> 1u) - 1, mc_Entity & 1u, 0.0);");
+                transformer.injectFunction("vec3 iris_Entity = vec3(int((mc_Entity >> 1u) & 0xFFFFu) - 1, mc_Entity & 1u, (mc_Entity >> 30u) & 1u);");
                 break;
             case GLSLLexer.VEC4:
-                transformer.injectFunction("vec4 iris_Entity = vec4(int(mc_Entity >> 1u) - 1, mc_Entity & 1u, 0.0, 1.0);");
+                transformer.injectFunction("vec4 iris_Entity = vec4(int((mc_Entity >> 1u) & 0xFFFFu) - 1, mc_Entity & 1u, (mc_Entity >> 30u) & 1u, 1.0);");
                 break;
             case GLSLLexer.UINT:
-                transformer.injectFunction("uint iris_Entity = uint(int(mc_Entity >> 1u) - 1);");
+                transformer.injectFunction("uint iris_Entity = uint(int((mc_Entity >> 1u) & 0xFFFFu) - 1);");
                 break;
             case GLSLLexer.INT:
-                transformer.injectFunction("int iris_Entity = int(mc_Entity >> 1u) - 1;");
+                transformer.injectFunction("int iris_Entity = int((mc_Entity >> 1u) & 0xFFFFu) - 1;");
                 break;
             case GLSLLexer.IVEC2:
-                transformer.injectFunction("ivec2 iris_Entity = ivec2(int(mc_Entity >> 1u) - 1, mc_Entity & 1u);");
+                transformer.injectFunction("ivec2 iris_Entity = ivec2(int((mc_Entity >> 1u) & 0xFFFFu) - 1, mc_Entity & 1u);");
                 break;
             case GLSLLexer.IVEC3:
-                transformer.injectFunction("ivec3 iris_Entity = ivec3(int(mc_Entity >> 1u) - 1, mc_Entity & 1u, 0);");
+                transformer.injectFunction("ivec3 iris_Entity = ivec3(int((mc_Entity >> 1u) & 0xFFFFu) - 1, mc_Entity & 1u, (mc_Entity >> 30u) & 1u);");
                 break;
             case GLSLLexer.IVEC4:
-                transformer.injectFunction("ivec4 iris_Entity = ivec4(int(mc_Entity >> 1u) - 1, mc_Entity & 1u, 0, 1);");
+                transformer.injectFunction("ivec4 iris_Entity = ivec4(int((mc_Entity >> 1u) & 0xFFFFu) - 1, mc_Entity & 1u, (mc_Entity >> 30u) & 1u, 1);");
                 break;
             default:
                 throw new IllegalStateException("Got an invalid format mc_Entity (type token " + type + ").");
