@@ -581,6 +581,12 @@ public class DisplayListManager {
 
     public static void recordLight(int light, int pname, FloatBuffer params) {
         drawBarrier();
+        // GL transforms a light's position and spot direction by the modelview current at the glLight call. Pending
+        // (collapsed) transforms must reach the list and the live matrix first, or the light is placed without them
+        // (e.g. RenderHelper.enableStandardItemLighting after glScalef/glRotatef inside a list).
+        if (pname == GL11.GL_POSITION || pname == GL11.GL_SPOT_DIRECTION) {
+            flushMatrix();
+        }
         currentRecorder.writeLight(light, pname, params);
     }
 
@@ -611,6 +617,8 @@ public class DisplayListManager {
 
     public static void recordClipPlane(int plane, double a, double b, double c, double d) {
         drawBarrier();
+        // GL transforms the plane equation by the modelview current at the glClipPlane call: flush pending transforms.
+        flushMatrix();
         currentRecorder.writeClipPlane(plane, a, b, c, d);
     }
 
