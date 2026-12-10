@@ -183,7 +183,8 @@ public class TransformPatcher {
         // LOD texture data goes vertex -> fragment as varyings; a geometry or tessellation stage in between would drop it.
         final boolean passLodTextureData = geometry == null && tessControl == null && tessEval == null;
         return transform(vertex, geometry, tessControl, tessEval, fragment,
-            new DHParameters(Patch.DH_TERRAIN, textureMap, passLodTextureData));
+            new DHParameters(Patch.DH_TERRAIN, textureMap, passLodTextureData,
+                com.gtnewhorizons.angelica.config.AngelicaConfig.dhTexturedLodsDebug));
     }
 
 

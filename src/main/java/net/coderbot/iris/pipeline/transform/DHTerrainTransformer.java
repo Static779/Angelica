@@ -40,6 +40,7 @@ public class DHTerrainTransformer {
         transformer.rename("gl_ProjectionMatrixInverse", "iris_ProjectionMatrixInverse");
 
         final boolean passLodTextureData = parameters instanceof DHParameters dh && dh.passLodTextureData;
+        final boolean lodTextureDebug = parameters instanceof DHParameters dhd && dhd.lodTextureDebug;
         if (parameters.type == ShaderType.FRAGMENT) {
             injectLodTextureFunctions(transformer, passLodTextureData);
         }
@@ -54,7 +55,7 @@ public class DHTerrainTransformer {
             transformer.injectFunction("vec4 getVertexPosition() { return vec4(modelOffset + _vert_position, 1.0); }");
             transformer.replaceExpression("gl_Vertex", "getVertexPosition()");
 
-            injectVertInit(transformer, passLodTextureData);
+            injectVertInit(transformer, passLodTextureData, lodTextureDebug);
         } else {
             addIfNotExists(transformer, "iris_ModelViewMatrix", "uniform mat4 iris_ModelViewMatrix;");
             addIfNotExists(transformer, "iris_ProjectionMatrix", "uniform mat4 iris_ProjectionMatrix;");
@@ -113,6 +114,14 @@ public class DHTerrainTransformer {
     }
 
     public static void injectVertInit(Transformer transformer, boolean passLodTextureData) {
+        injectVertInit(transformer, passLodTextureData, false);
+    }
+
+    /**
+     * @param lodTextureDebug dhTexturedLodsDebug: tint the vertex colour green where DH gave the face a block texture
+     *                        (tile id != 0) and magenta where it did not, so the reach of LOD textures shows on screen.
+     */
+    public static void injectVertInit(Transformer transformer, boolean passLodTextureData, boolean lodTextureDebug) {
         addIfNotExists(transformer, "_vert_position", "vec3 _vert_position;");
         addIfNotExists(transformer, "_vert_tex_light_coord", "vec2 _vert_tex_light_coord;");
         addIfNotExists(transformer, "dhMaterialId", "int dhMaterialId;");
@@ -147,6 +156,9 @@ public class DHTerrainTransformer {
                 + " _vert_color = iris_color * iris_ColorModulator;"
                 + (passLodTextureData
                     ? " iris_vBlockPos = vec3(vPosition.xyz); iris_TexId = uvec2(irisExtra.z | (irisExtra.w << 8u), irisExtra.y);"
+                    : "")
+                + (passLodTextureData && lodTextureDebug
+                    ? " _vert_color.rgb = mix(_vert_color.rgb, (irisExtra.z | (irisExtra.w << 8u)) != 0u ? vec3(0.15, 0.95, 0.2) : vec3(0.95, 0.1, 0.85), 0.65);"
                     : "")
                 + " }"
         );

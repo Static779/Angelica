@@ -34,6 +34,7 @@ public class DHCompatInternal {
     private static boolean blockAtlasLookupDone;
     private static Method blockAtlasGetter;
     private static boolean texturedLods = texturedLodsWanted();
+    private static boolean texturedLodsDebug = AngelicaConfig.dhTexturedLodsDebug;
     private final DeferredWorldRenderingPipeline pipeline;
     public boolean shouldOverrideShadow;
     public boolean shouldOverride;
@@ -180,6 +181,9 @@ public class DHCompatInternal {
     }
 
     public static boolean checkFrame() {
+        if (AngelicaConfig.dhTexturedLodsDebug) {
+            DhTextureLog.tick();
+        }
         if (guiScale == -1) {
             guiScale = Minecraft.getMinecraft().gameSettings.guiScale;
         }
@@ -187,12 +191,14 @@ public class DHCompatInternal {
         if (DhApi.Delayed.configs == null) return dhEnabled;
 
         if ((dhEnabled != DhApi.Delayed.configs.graphics().renderingEnabled().getValue() || guiScale != Minecraft.getMinecraft().gameSettings.guiScale
-            || texturedLods != texturedLodsWanted())
+            || texturedLods != texturedLodsWanted() || texturedLodsDebug != AngelicaConfig.dhTexturedLodsDebug)
             && IrisApi.getInstance().isShaderPackInUse()) {
             guiScale = Minecraft.getMinecraft().gameSettings.guiScale;
             dhEnabled = DhApi.Delayed.configs.graphics().renderingEnabled().getValue();
             // The DISTANT_HORIZONS_TEXTURES macro follows the toggle, so the pack has to be rebuilt when it flips.
             texturedLods = texturedLodsWanted();
+            // The texture check tint is baked into the transformed LOD shaders, so it needs the same rebuild.
+            texturedLodsDebug = AngelicaConfig.dhTexturedLodsDebug;
             try {
                 Iris.reload();
             } catch (IOException e) {

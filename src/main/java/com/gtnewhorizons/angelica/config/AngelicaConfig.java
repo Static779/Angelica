@@ -505,6 +505,14 @@ public class AngelicaConfig {
     public static boolean dhTexturedLods;
 
     @Config.Comment({
+        "Distant Horizons LOD textures check: tints every LOD face green where Distant Horizons gave it a block texture",
+        "and magenta where it did not, and writes logs/angelica-dh-textures.log every 10 s (texture counts, DH's texture",
+        "settings, and the blocks that got no texture). Diagnostic only, off by default. Reloads the shader pack when changed."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean dhTexturedLodsDebug;
+
+    @Config.Comment({
         "Distant Horizons: store ArchitectureCraft shapes in LODs as the block they are made of, instead of the bare shape",
         "block (which has no texture of its own). Applies to LODs as Distant Horizons rebuilds them; LODs saved earlier",
         "change when their chunk is next updated. Switches live, no restart."
