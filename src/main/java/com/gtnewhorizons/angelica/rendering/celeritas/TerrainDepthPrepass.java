@@ -24,9 +24,15 @@ import java.util.Date;
  * <ol>
  *   <li>{@link #DEPTH_ONLY}: colour writes off, depth writes on. The pack takes a cheap path that only decides
  *       coverage (alpha, dither) and skips all lighting.</li>
- *   <li>{@link #COLOR}: depth test EQUAL, depth writes off, alpha test off. Only the front-most surface of each
+ *   <li>{@link #COLOR}: depth test EQUAL, depth writes off, alpha test kept as the layer set it. Only the front-most surface of each
  *       pixel passes, so the pack's full lighting runs once per visible pixel instead of once per drawn layer.</li>
  * </ol>
+ *
+ * <p>The colour draw must keep the alpha test. EQUAL cannot tell coplanar faces apart: a cutout overlay drawn on
+ * top of its base face (the grass side fringe, taint crust sides, any second-pass overlay quad) has exactly the base
+ * face's depth, so with the alpha test off its transparent texels pass EQUAL and get painted opaque over the base
+ * face. Both draws compute the same alpha, so the test keeps or drops the same pixels in each; and with depth writes
+ * off the discard does not stop the GPU from testing depth before shading.
  *
  * <p>Switched live by {@link AngelicaConfig#terrainDepthPrepass}. State changes and a ten-second summary go to
  * logs/angelica-terrain-prepass.log, never to the main game log.
@@ -44,7 +50,6 @@ public final class TerrainDepthPrepass {
     private static boolean savedRed, savedGreen, savedBlue, savedAlpha;
     private static int savedDepthFunc;
     private static boolean savedDepthMask;
-    private static boolean savedAlphaTest;
 
     private TerrainDepthPrepass() {}
 
@@ -67,7 +72,6 @@ public final class TerrainDepthPrepass {
         savedAlpha = mask.alpha;
         savedDepthFunc = GLSMDepthStencilAlpha.getDepthState().getFunc();
         savedDepthMask = GLSMDepthStencilAlpha.getDepthState().isEnabled();
-        savedAlphaTest = GLSMDepthStencilAlpha.getAlphaTest().isEnabled();
         applied = true;
 
         if (phase == DEPTH_ONLY) {
@@ -75,7 +79,7 @@ public final class TerrainDepthPrepass {
         } else {
             GLSMDepthStencilAlpha.glDepthFunc(GL11.GL_EQUAL);
             GLSMDepthStencilAlpha.glDepthMask(false);
-            if (savedAlphaTest) GLSMDepthStencilAlpha.disableAlphaTest();
+            // The alpha test stays as the layer set it: see the class comment (coplanar cutout overlays).
         }
     }
 
@@ -86,7 +90,6 @@ public final class TerrainDepthPrepass {
         GLSMBlend.glColorMask(savedRed, savedGreen, savedBlue, savedAlpha);
         GLSMDepthStencilAlpha.glDepthFunc(savedDepthFunc);
         GLSMDepthStencilAlpha.glDepthMask(savedDepthMask);
-        if (savedAlphaTest) GLSMDepthStencilAlpha.enableAlphaTest();
     }
 
     // ---- dedicated log ----
