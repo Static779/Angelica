@@ -192,6 +192,10 @@ public class AngelicaConfig {
     @Config.RequiresMcRestart
     public static boolean enableTESRSkullCache;
 
+    @Config.Comment("Railcraft tanks: hand only the tank's master block and its valves to the tile entity renderer. The walls and gauges draw nothing there, but Railcraft asks for every one of them in the translucent pass each frame.")
+    @Config.DefaultBoolean(true)
+    public static boolean railcraftTankRenderPassFix;
+
     @Config.Comment("Cache the Thaumcraft jar liquid and batch jar draws")
     @Config.DefaultBoolean(true)
     @Config.RequiresMcRestart

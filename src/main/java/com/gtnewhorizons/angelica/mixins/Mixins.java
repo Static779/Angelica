@@ -97,6 +97,12 @@ public enum Mixins implements IMixins {
         .addClientMixins("client.railcraft.MixinRenderBlockLamp")
     ),
 
+    RAILCRAFT_TANK_RENDER_PASS(new MixinBuilder("Only hand Railcraft tank masters and valves to the tile entity renderer")
+        .setPhase(Phase.LATE)
+        .addRequiredMod(TargetedMod.RAILCRAFT)
+        .addClientMixins("client.railcraft.MixinTileTankBase")
+    ),
+
     BOTANIA_DEBUG_SCREEN(new MixinBuilder("Move Botania's F3 text into its own debug screen group")
         .setPhase(Phase.LATE)
         .addRequiredMod(TargetedMod.BOTANIA)

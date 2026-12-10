@@ -168,6 +168,8 @@ DependencyHandlerScope.of(dependencies).apply {
     compileOnly("com.github.GTNewHorizons:OpenBlocks:1.12.19-GTNH:dev")
     compileOnly("com.github.GTNewHorizons:Draconic-Evolution:1.5.30-GTNH:dev")
     compileOnly("com.github.GTNewHorizons:Chisel:2.17.31-GTNH:dev")
+    // Tile entity renderer fix for Railcraft tanks (client-only mixin)
+    compileOnly("com.github.GTNewHorizons:Railcraft:9.18.2:dev") { isTransitive = false }
     compileOnly(rfg.deobf("curse.maven:biomes-o-plenty-220318:2499612"))
 
     devOnlyNonPublishable("com.github.GTNewHorizons:CosmeticArmorReworked:1.0.6-GTNH:dev")
