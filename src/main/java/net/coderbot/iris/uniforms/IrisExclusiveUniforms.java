@@ -54,7 +54,7 @@ public class IrisExclusiveUniforms {
 
 		//All Iris-exclusive uniforms (uniforms which do not exist in either OptiFine or ShadersMod) should be registered here.
 		uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "thunderStrength", IrisExclusiveUniforms::getThunderStrength);
-		// Changes mid-frame when the shadow pass decides to redraw terrain; ShadowRenderer then calls ProgramUniforms.invalidatePerFrame().
+		// Changes mid-frame when the shadow pass redraws terrain; ShadowRenderer then refreshes it in CustomUniforms.
 		uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "angelica_shadowTerrainGen", () -> ShadowRenderer.SHADOW_TERRAIN_GEN);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "currentPlayerHealth", IrisExclusiveUniforms::getCurrentHealth);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "maxPlayerHealth", IrisExclusiveUniforms::getMaxHealth);

@@ -254,6 +254,37 @@ public class CustomUniforms implements FunctionContext {
 		}
 	}
 
+	/**
+	 * Reads one built-in input again after its source changed later in the frame than {@link #update()}, and every
+	 * custom uniform that depends on it, so passes pushed afterwards see the new value. Other inputs keep their
+	 * frame-start values, and custom uniforms that don't depend on it are not evaluated again.
+	 */
+	public void refreshInput(String name) {
+		final CachedUniform input = this.inputHolder.getUniform(name);
+		if (input == null) return;
+		final int before = input.valueGen();
+		input.update();
+		if (input.valueGen() == before) return;
+
+		final Set<CachedUniform> changed = new ObjectOpenHashSet<>();
+		changed.add(input);
+		final List<CachedUniform> ordered = this.uniformOrder;
+		for (int i = 0, n = ordered.size(); i < n; i++) {
+			final CachedUniform uniform = ordered.get(i);
+			final List<CachedUniform> deps = this.dependsOn.get(uniform);
+			if (deps == null) continue;
+			for (int d = 0, m = deps.size(); d < m; d++) {
+				if (changed.contains(deps.get(d))) {
+					uniform.update();
+					changed.add(uniform);
+					break;
+				}
+			}
+		}
+		// Passes already pushed this frame compare value generations again on their next push.
+		generation++;
+	}
+
 	public void push(Object pass) {
 		final PassUniforms pu = this.locationMap.get(pass);
 		if (pu == null) return;

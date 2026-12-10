@@ -33,7 +33,6 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import lombok.Setter;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.compat.dh.DHCompat;
-import net.coderbot.iris.gl.program.ProgramUniforms;
 import net.coderbot.iris.gui.option.IrisVideoSettings;
 import net.coderbot.iris.layer.GbufferPrograms;
 import net.coderbot.iris.shaderpack.PackDirectives;
@@ -971,8 +970,11 @@ public class ShadowRenderer {
 		}
 		if (relayTerrain) {
 			SHADOW_TERRAIN_GEN++;
-			// The shadow program was bound (and read the old value) before this point, so push the new one before terrain draws.
-			ProgramUniforms.invalidatePerFrame();
+			// Custom uniforms are read once at the start of the frame, so every program would otherwise draw this
+			// redraw's terrain, and read it back for the rest of the frame, with the previous generation.
+			if (Iris.getPipelineManager().getPipelineNullable() instanceof DeferredWorldRenderingPipeline deferred) {
+				deferred.getCustomUniforms().refreshInput("angelica_shadowTerrainGen");
+			}
 			// New lists draw at the angle they were searched at, unless the gate already wants a newer search.
 			relayShadowAngle = newShadowLists && !shadowGraphDirty ? searchedShadowAngle : currentShadowAngle;
 		}
