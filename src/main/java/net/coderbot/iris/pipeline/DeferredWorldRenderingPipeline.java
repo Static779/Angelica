@@ -1483,6 +1483,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 	 */
 	public void onShadowTerrainGenChanged() {
 		customUniforms.refreshInput("angelica_shadowTerrainGen");
+		customUniforms.refreshInput("angelica_shadowContentGen");
 		final Pass pass = current;
 		if (pass == null) return;
 		final Program live = pass.liveProgram;

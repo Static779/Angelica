@@ -183,6 +183,13 @@ public class ShadowRenderer {
 	public static boolean SHADOW_TERRAIN_RELAID = true;
 	/** +1 every time solid shadow terrain is redrawn. Exposed to packs as angelica_shadowTerrainGen. */
 	public static int SHADOW_TERRAIN_GEN;
+	/**
+	 * +1 on a solid shadow terrain redraw that may draw different blocks than the last one: a section near the shadow
+	 * map was rebuilt, emptied or unloaded since the last redraw (new sections report a rebuild too), or the saved
+	 * terrain copy was invalid. Redraws only for the sun angle, new shadow lists or the max age leave it alone. Exposed
+	 * to packs as angelica_shadowContentGen; 0 until the first such redraw. Changes only together with SHADOW_TERRAIN_GEN.
+	 */
+	public static int SHADOW_CONTENT_GEN;
 	private static float activeShadowAngle = Float.NaN;
 
 	private final FrustumCaches terrainFrustumCaches = new FrustumCaches();
@@ -970,6 +977,10 @@ public class ShadowRenderer {
 		}
 		if (relayTerrain) {
 			SHADOW_TERRAIN_GEN++;
+			// Consumed only by a redraw, so a section rebuilt between redraws counts at the redraw that draws it.
+			if (ShadowTerrainInvalidation.consumeContentChanged() || snapshotInvalid) {
+				SHADOW_CONTENT_GEN++;
+			}
 			// Custom uniforms are read once at the start of the frame, so every program would otherwise draw this
 			// redraw's terrain, and read it back for the rest of the frame, with the previous generation.
 			if (Iris.getPipelineManager().getPipelineNullable() instanceof DeferredWorldRenderingPipeline deferred) {

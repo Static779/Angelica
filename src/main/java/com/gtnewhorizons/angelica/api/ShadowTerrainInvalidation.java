@@ -35,6 +35,8 @@ public final class ShadowTerrainInvalidation {
 
     private static volatile SectionListener listener = DEFAULT;
     private static volatile boolean stale;
+    /** A section within reach of the shadow map changed since the last terrain redraw; feeds angelica_shadowContentGen. */
+    private static volatile boolean contentChanged;
 
     /** Shadow centre and distance of the last shadow pass; NaN until a pass has run. */
     private static double centerX = Double.NaN, centerY, centerZ, shadowDistance;
@@ -69,6 +71,8 @@ public final class ShadowTerrainInvalidation {
 
     /** Called by the render section manager after a section's build result is applied. */
     public static void onSectionRebuilt(int sectionX, int sectionY, int sectionZ) {
+        // Before the toggle and the listener: whoever decides when terrain redraws, the redraw that follows draws this.
+        if (isInRange(sectionX, sectionY, sectionZ)) contentChanged = true;
         final SectionListener current = listener;
         if (current == DEFAULT && !AngelicaConfig.shadowRefreshOnChunkUpdate) return;
         ShadowRefreshLog.sectionRebuilt();
@@ -82,6 +86,13 @@ public final class ShadowTerrainInvalidation {
         return wasStale;
     }
 
+    /** Called by the shadow pass on each terrain redraw: true once if a section in reach changed since the last redraw. */
+    public static boolean consumeContentChanged() {
+        final boolean changed = contentChanged;
+        contentChanged = false;
+        return changed;
+    }
+
     /** Called by the shadow pass with the point the shadow map is centred on and the pack's shadow distance. */
     public static void setShadowCenter(double x, double y, double z, double distance) {
         centerX = x;
@@ -90,19 +101,20 @@ public final class ShadowTerrainInvalidation {
         shadowDistance = distance;
     }
 
-    private static void invalidateIfInRange(int sectionX, int sectionY, int sectionZ) {
-        if (Double.isNaN(centerX) || !(shadowDistance > 0.0)) {
-            ShadowRefreshLog.inRange();
-            invalidate(); // no shadow pass yet, or no usable distance: be safe
-            return;
-        }
+    /** Whether the section can cast into the shadow map; true before the first shadow pass or without a usable distance. */
+    private static boolean isInRange(int sectionX, int sectionY, int sectionZ) {
+        if (Double.isNaN(centerX) || !(shadowDistance > 0.0)) return true;
         final double dx = (sectionX << 4) + 8.0 - centerX;
         final double dy = (sectionY << 4) + 8.0 - centerY;
         final double dz = (sectionZ << 4) + 8.0 - centerZ;
         final double reach = shadowDistance * RANGE_FACTOR + RANGE_MARGIN;
-        if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+        return dx * dx + dy * dy + dz * dz <= reach * reach;
+    }
+
+    private static void invalidateIfInRange(int sectionX, int sectionY, int sectionZ) {
+        if (isInRange(sectionX, sectionY, sectionZ)) {
             ShadowRefreshLog.inRange();
-            invalidate();
+            invalidate(); // also with no shadow pass yet, or no usable distance: be safe
         } else {
             ShadowRefreshLog.outOfRange();
         }

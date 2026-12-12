@@ -56,6 +56,8 @@ public class IrisExclusiveUniforms {
 		uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "thunderStrength", IrisExclusiveUniforms::getThunderStrength);
 		// Changes mid-frame when the shadow pass redraws terrain; ShadowRenderer then calls DeferredWorldRenderingPipeline.onShadowTerrainGenChanged().
 		uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "angelica_shadowTerrainGen", () -> ShadowRenderer.SHADOW_TERRAIN_GEN);
+		// Bumps only with angelica_shadowTerrainGen, so the same mid-frame refresh covers it.
+		uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "angelica_shadowContentGen", () -> ShadowRenderer.SHADOW_CONTENT_GEN);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "currentPlayerHealth", IrisExclusiveUniforms::getCurrentHealth);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "maxPlayerHealth", IrisExclusiveUniforms::getMaxHealth);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "currentPlayerHunger", IrisExclusiveUniforms::getCurrentHunger);
