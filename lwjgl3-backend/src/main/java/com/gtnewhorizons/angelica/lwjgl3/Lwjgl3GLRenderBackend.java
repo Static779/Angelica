@@ -20,6 +20,7 @@ import org.lwjglx.Lwjgl3ifyEventLoop;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.opengl.ARBClearTexture;
+import org.lwjgl.opengl.ATIMeminfo;
 import org.lwjgl.opengl.EXTDirectStateAccess;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
@@ -44,11 +45,9 @@ import org.lwjgl.opengl.EXTPolygonOffsetClamp;
 import org.lwjgl.opengl.EXTShaderImageLoadStore;
 import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.opengl.GLDebugMessageCallback;
+import org.lwjgl.opengl.NVXGPUMemoryInfo;
 import org.lwjgl.sdl.SDL_DisplayMode;
-import org.lwjgl.sdl.SDL_DropEvent;
-import org.lwjgl.sdl.SDL_EventFilter;
 import org.lwjgl.sdl.SDLError;
-import org.lwjgl.sdl.SDLEvents;
 import org.lwjgl.sdl.SDLTimer;
 import org.lwjgl.sdl.SDLVideo;
 import org.lwjgl.system.FunctionProvider;
@@ -64,11 +63,7 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.ShortBuffer;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * LWJGL3 GL implementation of {@link RenderBackend}.
@@ -84,9 +79,6 @@ public final class Lwjgl3GLRenderBackend extends RenderBackend {
     private boolean debugOutputActive;
     private boolean amdShaderSourceWorkaround;
 
-    private SDL_EventFilter dropEventFilter;
-    private final ConcurrentLinkedQueue<String> droppedFiles = new ConcurrentLinkedQueue<>();
-    private volatile boolean watchingDrops;
     private boolean swapIntervalHonored = true;
 
     @Override
@@ -143,49 +135,7 @@ public final class Lwjgl3GLRenderBackend extends RenderBackend {
 
     @Override
     public void shutdown() {
-        stopFileDrop();
-    }
-
-    @Override
-    public boolean supportsFileDrop() {
-        return true;
-    }
-
-    @Override
-    public void startFileDrop() {
-        if (watchingDrops) return;
-        dropEventFilter = SDL_EventFilter.create((userData, eventPtr) -> {
-            if (SDL_DropEvent.ntype(eventPtr) == SDLEvents.SDL_EVENT_DROP_FILE) {
-                final String path = SDL_DropEvent.ndataString(eventPtr);
-                if (path != null && !path.isEmpty()) {
-                    droppedFiles.add(path);
-                }
-            }
-            return true;
-        });
-        SDLEvents.SDL_AddEventWatch(dropEventFilter, 0L);
-        watchingDrops = true;
-    }
-
-    @Override
-    public void stopFileDrop() {
-        if (!watchingDrops) return;
-        SDLEvents.SDL_RemoveEventWatch(dropEventFilter, 0L);
-        dropEventFilter.free();
-        dropEventFilter = null;
-        droppedFiles.clear();
-        watchingDrops = false;
-    }
-
-    @Override
-    public List<String> pollDroppedFiles() {
-        if (droppedFiles.isEmpty()) return Collections.emptyList();
-        final List<String> out = new ArrayList<>();
-        String p;
-        while ((p = droppedFiles.poll()) != null) {
-            out.add(p);
-        }
-        return out;
+        // Legitimate no-op: lwjgl3ify owns the GL context and window
     }
 
     @Override
@@ -1657,6 +1607,19 @@ public final class Lwjgl3GLRenderBackend extends RenderBackend {
     @Override
     public void getInteger(int pname, IntBuffer params) {
         GL11C.glGetIntegerv(pname, params);
+    }
+
+    @Override
+    public long availableVideoMemoryBytes() {
+        if (caps != null && caps.GL_ATI_meminfo) {
+            final int[] free = new int[4];
+            GL11C.glGetIntegerv(ATIMeminfo.GL_TEXTURE_FREE_MEMORY_ATI, free);
+            return Math.max(free[1], free[3]) * 1024L;
+        }
+        if (caps != null && caps.GL_NVX_gpu_memory_info) {
+            return GL11C.glGetInteger(NVXGPUMemoryInfo.GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX) * 1024L;
+        }
+        return super.availableVideoMemoryBytes();
     }
 
     @Override

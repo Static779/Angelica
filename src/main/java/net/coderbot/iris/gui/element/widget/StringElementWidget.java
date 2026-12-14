@@ -78,7 +78,36 @@ public class StringElementWidget extends BaseOptionElementWidget<OptionMenuStrin
 	}
 
 	protected void queue() {
-		Iris.getShaderPackOptionQueue().put(this.option.getName(), this.getValue());
+		final String value = this.getValue();
+
+		if (Iris.setShaderPackOption(this.option.getName(), value)) {
+			this.appliedValue = value;
+			return;
+		}
+
+		if (isRealtime() && isValueModified()) {
+			this.screen.applyChanges();
+		}
+	}
+
+	protected boolean isRealtime() {
+		return Iris.getRealtimeSettings().isRealtime(this.option.getName());
+	}
+
+	protected boolean applyRealtime(boolean save) {
+		final String value = this.getValue();
+
+		if (!Iris.getRealtimeSettings().applyLive(this.option.getName(), value)) {
+			return false;
+		}
+
+		this.appliedValue = value;
+
+		if (save) {
+			Iris.saveShaderPackConfig();
+		}
+
+		return true;
 	}
 
 	@Override

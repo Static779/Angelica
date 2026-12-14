@@ -69,6 +69,16 @@ public final class ShadowTerrainInvalidation {
         stale = true;
     }
 
+    /**
+     * A realtime shader pack setting changed without a reload. Its uniform can change what the shadow programs draw, so
+     * the saved terrain copy is stale (also while an external listener gates redraws, since that listener only sees
+     * chunk rebuilds), and the redraw counts as new content for angelica_shadowContentGen.
+     */
+    public static void onShaderSettingChanged() {
+        contentChanged = true;
+        stale = true;
+    }
+
     /** Called by the render section manager after a section's build result is applied. */
     public static void onSectionRebuilt(int sectionX, int sectionY, int sectionZ) {
         // Before the toggle and the listener: whoever decides when terrain redraws, the redraw that follows draws this.

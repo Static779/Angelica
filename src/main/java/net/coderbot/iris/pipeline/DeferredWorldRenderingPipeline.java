@@ -393,9 +393,10 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 				forcedShadowRenderDistanceChunks = OptionalInt.empty();
 			}
 
-	        this.customUniforms = programs.getPack().customUniforms.build(
-	            holder -> CommonUniforms.addNonDynamicUniforms(holder, programs.getPack().getIdMap(), programs.getPackDirectives(), this.updateNotifier)
-	        );
+	        this.customUniforms = programs.getPack().customUniforms.build(holder -> {
+	            CommonUniforms.addNonDynamicUniforms(holder, programs.getPack().getIdMap(), programs.getPackDirectives(), this.updateNotifier);
+	            programs.getPack().getShaderPackOptions().getRealtimeSettings().registerUniforms(holder);
+	        });
 
 			final var blockIdMaps = BlockMaterialMapping.createBlockIdMaps(
 				programs.getPack().getIdMap().getBlockProperties(),
@@ -546,6 +547,8 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 					null, ProgramId.TexturedLit, ProgramId.TexturedLit,
 					ProgramId.Lightning, ProgramId.Lightning, ProgramId.Lightning,
 					ProgramId.Line, ProgramId.Line, ProgramId.Line,
+					ProgramId.ShadowEntities, ProgramId.ShadowEntities, ProgramId.ShadowEntities,
+					ProgramId.ShadowBlock, ProgramId.ShadowBlock, ProgramId.ShadowBlock,
 					ProgramId.ShadowWater, ProgramId.ShadowWater, ProgramId.ShadowWater,
 					ProgramId.Shadow, ProgramId.Shadow, ProgramId.Shadow
 			};
@@ -577,9 +580,9 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 				final Set<Pair<String, InputAvailability>> requestedPairs = new HashSet<>();
 				for (RenderCondition condition : RenderCondition.values()) {
 					for (int packed = 0; packed < InputAvailability.NUM_VALUES; packed++) {
-						final InputAvailability availability = condition == RenderCondition.LINES ? LINE_INPUTS : InputAvailability.unpack(packed);
+						final InputAvailability availability = condition == RenderCondition.LINES ? LINE_INPUTS : condition.isShadow() ? SHADOW_INPUTS : InputAvailability.unpack(packed);
 						final ProgramId finalId = gbufferProgramId(ids, condition, availability);
-						final boolean shadowCondition = condition == RenderCondition.SHADOW || condition == RenderCondition.SHADOW_TRANSLUCENT;
+						final boolean shadowCondition = condition.isShadow();
 						if (shadowCondition && !shadowDirectives.isShadowEnabled().orElse(shadowRenderTargets != null)) continue;
 						final ProgramSource requestedSource = resolver.resolveNullable(finalId);
 						if (requestedSource == null) continue;
@@ -628,13 +631,13 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 			final Map<SharedProgramKey, BuiltProgram> builtPrograms = new HashMap<>();
 
 			this.table = new ProgramTable<>((condition, requested) -> {
-				final InputAvailability availability = condition == RenderCondition.LINES ? LINE_INPUTS : requested;
+				final InputAvailability availability = condition == RenderCondition.LINES ? LINE_INPUTS : condition.isShadow() ? SHADOW_INPUTS : requested;
 				final ProgramId finalId = gbufferProgramId(ids, condition, availability);
 
 				return cachedPasses.computeIfAbsent(Pair.of(finalId, availability), p -> {
 					final ProgramSource source = resolver.resolveNullable(p.getLeft());
 
-					if (condition == RenderCondition.SHADOW || condition == RenderCondition.SHADOW_TRANSLUCENT) {
+					if (condition.isShadow()) {
 						if (!shadowDirectives.isShadowEnabled().orElse(shadowRenderTargets != null)) {
 							// shadow is not used
 							return null;
@@ -651,8 +654,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 					}
 
 					try {
-						return createPass(source, availability,
-							condition == RenderCondition.SHADOW || condition == RenderCondition.SHADOW_TRANSLUCENT, finalId, builtPrograms);
+						return createPass(source, availability, condition.isShadow(), finalId, builtPrograms);
 					} catch (Exception e) {
 						throw new RuntimeException("Failed to create pass for " + source.getName() + " for rendering condition "
 							+ condition + " specialized to input availability " + availability, e);
@@ -686,10 +688,16 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 					this.shadowRenderer = new ShadowRenderer(programs.getShadow().orElse(null),
 						programs.getPackDirectives(), shadowRenderTargets, shadowCompositeRenderer,
 						() -> usesSampler(IrisSamplers.USAGE_SHADOWTEX1));
-					Program shadowProgram = table.match(RenderCondition.SHADOW, SHADOW_INPUTS).getProgram();
-					Program shadowWaterProgram = table.match(RenderCondition.SHADOW_TRANSLUCENT, SHADOW_INPUTS).getProgram();
-					shadowRenderer.setUsesImages(usesImages(shadowProgram) || usesImages(shadowWaterProgram));
-					shadowRenderer.setPlayerReflectionCaptureEnabled(usesImage(shadowProgram, "playerAtlas_img") || usesImage(shadowWaterProgram, "playerAtlas_img"));
+					boolean shadowUsesImages = false;
+					boolean shadowUsesPlayerAtlas = false;
+					for (RenderCondition condition : RenderCondition.values()) {
+						if (!condition.isShadow()) continue;
+						final Program shadowProgram = table.match(condition, SHADOW_INPUTS).getProgram();
+						shadowUsesImages |= usesImages(shadowProgram);
+						shadowUsesPlayerAtlas |= usesImage(shadowProgram, "playerAtlas_img");
+					}
+					shadowRenderer.setUsesImages(shadowUsesImages);
+					shadowRenderer.setPlayerReflectionCaptureEnabled(shadowUsesPlayerAtlas);
 				} else {
 					shadowRenderer = null;
 				}
@@ -958,8 +966,13 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 
 	private RenderCondition getCondition(WorldRenderingPhase phase) {
 		if (isRenderingShadow) {
+			if (special == SpecialCondition.BEACON_BEAM) {
+				return RenderCondition.SHADOW_ENTITIES;
+			}
 			return switch (phase) {
 				case TERRAIN_TRANSLUCENT, TRIPWIRE -> RenderCondition.SHADOW_TRANSLUCENT;
+				case ENTITIES -> RenderCondition.SHADOW_ENTITIES;
+				case BLOCK_ENTITIES -> RenderCondition.SHADOW_BLOCK;
 				default -> RenderCondition.SHADOW;
 			};
 		}
@@ -1066,7 +1079,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 	private int programBeforeModOverride = -1;
 
 	public void onVanillaBlendChanged() {
-		if (matchingBlend || drivingProgram || refreshingPass) {
+		if (isRenderingShadow || matchingBlend || drivingProgram || refreshingPass) {
 			return;
 		}
 
@@ -1155,7 +1168,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 	 * shadow pass never does. Keep this consistent with the shadow program lookups in the constructor.
 	 */
 	private InputAvailability inputsFor(RenderCondition condition) {
-		if (condition == RenderCondition.SHADOW || condition == RenderCondition.SHADOW_TRANSLUCENT) {
+		if (condition.isShadow()) {
 			return SHADOW_INPUTS;
 		}
 
@@ -1164,6 +1177,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 
 	/** Availability used for every shadow pass draw and for the shadow program lookups at load time. */
 	private static final InputAvailability SHADOW_INPUTS = InputAvailability.of(true, true);
+	private static final InputAvailability[] SHADOW_INPUTS_ONLY = { SHADOW_INPUTS };
 
 	private static final InputAvailability LINE_INPUTS = InputAvailability.NONE;
 
@@ -1863,8 +1877,8 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 			return false;
 		}
 
-		final boolean shadow = currentCondition == RenderCondition.SHADOW || currentCondition == RenderCondition.SHADOW_TRANSLUCENT;
-		final Pass linePass = shadow ? pass : table.match(RenderCondition.LINES, LINE_INPUTS);
+		final boolean shadow = currentCondition.isShadow();
+		final Pass linePass = shadow ? table.match(RenderCondition.SHADOW, SHADOW_INPUTS) : table.match(RenderCondition.LINES, LINE_INPUTS);
 		if (linePass.getProgram() == null) {
 			return false;
 		}
@@ -1905,8 +1919,6 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 		table.match(RenderCondition.LINES, LINE_INPUTS).wideLineProgram(false);
 		final Pass shadowPass = table.match(RenderCondition.SHADOW, SHADOW_INPUTS);
 		if (shadowPass != null) shadowPass.wideLineProgram(false);
-		final Pass shadowWaterPass = table.match(RenderCondition.SHADOW_TRANSLUCENT, SHADOW_INPUTS);
-		if (shadowWaterPass != null) shadowWaterPass.wideLineProgram(false);
 	}
 
 	@Override
@@ -2787,7 +2799,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 			}
 			final String vertexSource = source.getVertexSource().orElse(null);
 			final boolean scrollGlint = GlintScrollInjector.shouldInject(id, source);
-			for (InputAvailability avail : InputAvailability.VALUES) {
+			for (InputAvailability avail : id.getGroup() == ProgramGroup.Shadow ? SHADOW_INPUTS_ONLY : InputAvailability.VALUES) {
 				futures.put(Pair.of(source.getName(), avail), Iris.ShaderTransformExecutor.submitTracked(() -> {
 					if (matrixInstanced && mvBuiltinsMemo.computeIfAbsent(source.getName(), k -> {
 						final boolean references = referencesMvBuiltinsOutsideVertex(source);
@@ -2817,7 +2829,6 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 			submitWideLineTransform(futures, resolver.resolveNullable(ProgramId.Line), LINE_INPUTS);
 		}
 		submitWideLineTransform(futures, resolver.resolveNullable(ProgramId.Shadow), SHADOW_INPUTS);
-		submitWideLineTransform(futures, resolver.resolveNullable(ProgramId.ShadowWater), SHADOW_INPUTS);
 		return futures;
 	}
 
@@ -2837,7 +2848,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 
 	private static final ProgramId[] INSTANCED_PROGRAM_IDS = {
 		ProgramId.Block, ProgramId.BlockTrans, ProgramId.Entities, ProgramId.EntitiesTrans,
-		ProgramId.Shadow, ProgramId.ShadowWater, ProgramId.ArmorGlint, ProgramId.SpiderEyes
+		ProgramId.Shadow, ProgramId.ShadowWater, ProgramId.ShadowEntities, ProgramId.ShadowBlock, ProgramId.ArmorGlint, ProgramId.SpiderEyes
 	};
 
 	private static final ProgramId[] PARTICLE_PROGRAM_IDS = {

@@ -49,11 +49,13 @@ import net.coderbot.iris.shaderpack.StringPair;
 import net.coderbot.iris.shaderpack.discovery.ShaderpackDirectoryManager;
 import net.coderbot.iris.shaderpack.option.OptionSet;
 import net.coderbot.iris.shaderpack.option.Profile;
+import net.coderbot.iris.shaderpack.option.RealtimeSettings;
 import net.coderbot.iris.shaderpack.option.values.MutableOptionValues;
 import net.coderbot.iris.shaderpack.option.values.OptionValues;
 import net.coderbot.iris.texture.pbr.PBRTextureManager;
 import net.coderbot.iris.uniforms.CapturedRenderingState;
 import net.coderbot.iris.uniforms.PerFrameUniformBlockHarvester;
+import net.irisshaders.iris.api.v0.IrisApi;
 import net.minecraft.block.Block;
 import net.minecraft.client.LoadingScreenRenderer;
 import net.minecraft.client.Minecraft;
@@ -92,6 +94,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.TreeMap;
@@ -527,15 +530,8 @@ public class Iris {
             RetainedPrograms.useConfiguration(packState);
             currentPack.activate();
 
-            final MutableOptionValues changedConfigsValues = currentPack.getShaderPackOptions().getOptionValues().mutableCopy();
-
-            // Store changed values from those currently in use by the shader pack
-            final Properties configsToSave = new Properties();
-            changedConfigsValues.getBooleanValues().forEach((k, v) -> configsToSave.setProperty(k, Boolean.toString(v)));
-            changedConfigsValues.getStringValues().forEach(configsToSave::setProperty);
-
-            tryUpdateConfigPropertiesFile(shaderPackConfigTxt, configsToSave);
-            currentPackSettings = irisConfig.shouldSaveCompiledShaders() ? describeSettings(name, shaderPackRoot, configsToSave, environmentDefines, true) : null;
+            final Properties configsToSave = saveShaderPackConfig(currentPack, shaderPackConfigTxt);
+            currentPackSettings = irisConfig.shouldSaveCompiledShaders() ? describeSettings(name, shaderPackRoot, currentPack.getShaderPackOptions().getRealtimeSettings().withSourceValues(configsToSave), environmentDefines, true) : null;
         } catch (Exception e) {
             logger.error("Failed to load the shaderpack \"{}\"!", name);
             logger.error("", e);
@@ -550,6 +546,23 @@ public class Iris {
         logger.info("Using shaderpack: " + name);
 
         return true;
+    }
+
+    public static void saveShaderPackConfig() {
+        if (currentPack != null) {
+            saveShaderPackConfig(currentPack, getShaderpacksDirectory().resolve(currentPackName + ".txt"));
+        }
+    }
+
+    private static Properties saveShaderPackConfig(ShaderPack pack, Path configTxt) {
+        final MutableOptionValues changedConfigsValues = pack.getShaderPackOptions().getOptionValues().mutableCopy();
+
+        final Properties configsToSave = new Properties();
+        changedConfigsValues.getBooleanValues().forEach((k, v) -> configsToSave.setProperty(k, Boolean.toString(v)));
+        changedConfigsValues.getStringValues().forEach(configsToSave::setProperty);
+
+        tryUpdateConfigPropertiesFile(configTxt, configsToSave);
+        return configsToSave;
     }
 
     private record PreparedPack(String settings, ShaderPack pack) {}
@@ -705,14 +718,7 @@ public class Iris {
             if (pack.equals(getShaderpacksDirectory())) {
                 return false;
             }
-            try (Stream<Path> stream = Files.walk(pack)) {
-                return stream.filter(Files::isDirectory)
-                    // Prevent a pack simply named "shaders" from being
-                    // identified as a valid pack
-                    .filter(path -> !path.equals(pack)).anyMatch(path -> path.endsWith("shaders"));
-            } catch (IOException ignored) {
-                // ignored, not a valid shader pack.
-            }
+            return pack.resolve("shaders").toFile().exists();
         }
 
         if (pack.toString().endsWith(".zip")) {
@@ -772,6 +778,54 @@ public class Iris {
 
     public static boolean shouldResetShaderPackOptionsOnNextReload() {
         return resetShaderPackOptions;
+    }
+
+    public static RealtimeSettings getRealtimeSettings() {
+        return getCurrentPack().map(pack -> pack.getShaderPackOptions().getRealtimeSettings()).orElse(RealtimeSettings.NONE);
+    }
+
+    public static boolean setShaderPackOption(String name, String value) {
+        if (getRealtimeSettings().applyLive(name, value)) {
+            saveShaderPackConfig();
+            return true;
+        }
+
+        getShaderPackOptionQueue().put(name, value);
+        return false;
+    }
+
+    public static boolean applySelection(@Nullable String pack, boolean enabled) {
+        final String previousPackName = irisConfig.getShaderPackName().orElse(null);
+        final boolean previousShadersEnabled = irisConfig.areShadersEnabled();
+
+        // Only reload if the pack would be different from before, or shaders were toggled, or options were changed, or if we're about to reset options.
+        if (Objects.equals(pack, previousPackName) && enabled == previousShadersEnabled && shaderPackOptionQueue.isEmpty() && !resetShaderPackOptions) {
+            return false;
+        }
+
+        irisConfig.setShaderPackName(pack);
+        IrisApi.getInstance().getConfig().setShadersEnabledAndApply(enabled);
+        return true;
+    }
+
+    public static boolean setSaveCompiledShaders(boolean save) {
+        try {
+            irisConfig.setSaveCompiledShaders(save);
+        } catch (IOException e) {
+            logger.error("Failed to save the Iris config", e);
+        }
+        if (!save) {
+            ProgramBinaryCache.deleteAll();
+            return false;
+        }
+        if (!irisConfig.areShadersEnabled()) return false;
+
+        try {
+            reload();
+        } catch (IOException e) {
+            logger.error("Failed to reload shaders after turning on Save Compiled Shaders", e);
+        }
+        return true;
     }
 
     public static void reload() throws IOException {

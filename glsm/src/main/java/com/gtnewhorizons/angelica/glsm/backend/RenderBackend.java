@@ -19,8 +19,6 @@ import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
-import java.util.Collections;
-import java.util.List;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Predicate;
 
@@ -30,6 +28,11 @@ import java.util.function.Predicate;
 public abstract class RenderBackend {
 
     public static final int MAX_FRAMES_IN_FLIGHT = 3;
+    private static final long DEFAULT_VIDEO_MEMORY_BYTES = 4294967296L;
+
+    public long availableVideoMemoryBytes() {
+        return DEFAULT_VIDEO_MEMORY_BYTES;
+    }
 
     public void onPostWindowCreate(long window) {}
 
@@ -49,14 +52,6 @@ public abstract class RenderBackend {
 
     /** Higher priority backends are preferred. */
     public int getPriority() { return 0; }
-
-    public boolean supportsFileDrop() { return false; }
-
-    public void startFileDrop() {}
-
-    public void stopFileDrop() {}
-
-    public List<String> pollDroppedFiles() { return Collections.emptyList(); }
 
     public boolean isIndirectRequired() { return false; }
     public boolean supportsGeometryShaders() { return true; }

@@ -220,10 +220,8 @@ public final class ClientProxy extends CommonProxy {
         TextureInfoCache.INSTANCE.addDeleteListener(EntityTextureAtlas.INSTANCE::onTextureDeleted);
         FontProviderBitmap.registerReloadListener();
 
+        ClientCommandHandler.instance.registerCommand(new AngelicaCommand());
         // Debug tooling
-        if (SystemProperties.debugTooling() || Tracy.ENABLED) {
-            ClientCommandHandler.instance.registerCommand(new AngelicaCommand());
-        }
         if (SystemProperties.debugTooling()) {
             FMLCommonHandler.instance().bus().register(FlybyRunner.INSTANCE);
             MinecraftForge.EVENT_BUS.register(FlybyFallGuard.INSTANCE);

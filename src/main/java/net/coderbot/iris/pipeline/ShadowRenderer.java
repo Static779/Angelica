@@ -17,6 +17,7 @@ import com.gtnewhorizons.angelica.glsm.GLSMMatrices;
 import com.gtnewhorizons.angelica.glsm.GLSMRasterizer;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
+import com.gtnewhorizons.angelica.mixins.interfaces.OverridesShouldRenderInPass;
 import com.gtnewhorizons.angelica.profiling.RenderClassTimings;
 import com.gtnewhorizons.angelica.rendering.tesr.EntityShadowReplay;
 import com.gtnewhorizons.angelica.rendering.tesr.ModelPartBatcher;
@@ -624,6 +625,8 @@ public class ShadowRenderer {
 
 			if (!entity.ignoreFrustumCheck && !frustum.isBoundingBoxInFrustum(entity.boundingBox)) continue;
 
+			if (hiddenInBothPasses(entity)) continue;
+
 			renderedEntitiesList.add(entity);
 		}
 
@@ -747,9 +750,13 @@ public class ShadowRenderer {
         MODELVIEW_BUFFER.clear().rewind();
         modelView.peek().getModel().get(MODELVIEW_BUFFER);
         GLSMMatrices.glLoadMatrix(MODELVIEW_BUFFER);
+
+        GbufferPrograms.beginEntities();
     }
 
     private void teardownEntityShadowState() {
+        GbufferPrograms.endEntities();
+
         GLSMMatrices.glPopMatrix();
 
         GLSMEnable.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
@@ -785,12 +792,12 @@ public class ShadowRenderer {
 		setupEntityShadowState(modelView, cameraX, cameraY, cameraZ);
 		ModelPartBatcher.INSTANCE.begin(ModelPartBatcher.Mode.ENTITIES, true);
 		try {
-			if (player.riddenByEntity != null) {
+			if (player.riddenByEntity != null && !hiddenInBothPasses(player.riddenByEntity)) {
 				RenderManager.instance.renderEntitySimple(player.riddenByEntity, tickDelta);
 				shadowEntities++;
 			}
 
-			if (player.ridingEntity != null) {
+			if (player.ridingEntity != null && !hiddenInBothPasses(player.ridingEntity)) {
 				RenderManager.instance.renderEntitySimple(player.ridingEntity, tickDelta);
 				shadowEntities++;
 			}
@@ -798,8 +805,10 @@ public class ShadowRenderer {
 			if (playerReflectionCaptureEnabled) {
 				PlayerReflectionCapture.begin(player);
 			}
-			RenderManager.instance.renderEntitySimple(player, tickDelta);
-			shadowEntities++;
+			if (!hiddenInBothPasses(player)) {
+				RenderManager.instance.renderEntitySimple(player, tickDelta);
+				shadowEntities++;
+			}
 		} finally {
 			flushShadowModelParts();
 			PlayerReflectionCapture.end();
@@ -811,26 +820,29 @@ public class ShadowRenderer {
 		profiler.endSection();
 	}
 
-    private void renderTileEntity(TileEntity tile, double cameraX, double cameraY, double cameraZ, float partialTicks) {
+    private boolean renderTileEntity(TileEntity tile, double cameraX, double cameraY, double cameraZ, float partialTicks) {
         final double distSq = tile.getDistanceFrom(cameraX, cameraY, cameraZ);
         if (distSq >= tile.getMaxRenderDistanceSquared()) {
-            return;
+            return false;
         }
         if (AngelicaConfig.cullShadowTileEntities) {
             final int maxD = AngelicaConfig.shadowTileEntityMaxDistance;
             if (distSq >= (double) maxD * maxD) {
-                return;
+                return false;
             }
             if (AngelicaConfig.shadowSkipInMeshTileEntities) {
                 final Block block = tile.getBlockType();
                 if (block != null && block.getRenderType() != -1) {
-                    return;
+                    return false;
                 }
             }
         }
+        if (tile instanceof OverridesShouldRenderInPass && !tile.shouldRenderInPass(0) && !tile.shouldRenderInPass(1)) {
+            return false;
+        }
         if (tile instanceof SectionBuiltBlockEntity built && built.angelica$drawBuilt(
             (double) tile.xCoord - cameraX, (double) tile.yCoord - cameraY, (double) tile.zCoord - cameraZ)) {
-            return;
+            return true;
         }
         final World world = tile.getWorldObj();
         int brightness = TileEntityLight.packedLight(world, tile.xCoord, tile.yCoord, tile.zCoord, world.getLightBrightnessForSkyBlocks(tile.xCoord, tile.yCoord, tile.zCoord, 0));
@@ -843,7 +855,12 @@ public class ShadowRenderer {
             (double)tile.zCoord - cameraZ,
             partialTicks
         );
+        return true;
     }
+
+	private static boolean hiddenInBothPasses(Entity entity) {
+		return !entity.shouldRenderInPass(0) && !entity.shouldRenderInPass(1);
+	}
 
 	private static boolean emitsLight(TileEntity tile) {
 		return tile.getBlockType().getLightValue(tile.getWorldObj(), tile.xCoord, tile.yCoord, tile.zCoord) > 0;
@@ -882,9 +899,7 @@ public class ShadowRenderer {
 				if (lightsOnly && !emitsLight(tileEntity)) {
 					continue;
 				}
-				renderTileEntity(tileEntity, cameraX, cameraY, cameraZ, partialTicks);
-
-				shadowTileEntities++;
+				if (renderTileEntity(tileEntity, cameraX, cameraY, cameraZ, partialTicks)) shadowTileEntities++;
 			}
 		}
 		for (int b = 0, bn = globalTileEntities.size(); b < bn; b++) {
@@ -897,9 +912,7 @@ public class ShadowRenderer {
 				if (lightsOnly && !emitsLight(tileEntity)) {
 					continue;
 				}
-				renderTileEntity(tileEntity, cameraX, cameraY, cameraZ, partialTicks);
-
-				shadowTileEntities++;
+				if (renderTileEntity(tileEntity, cameraX, cameraY, cameraZ, partialTicks)) shadowTileEntities++;
 			}
 		}
 

@@ -28,6 +28,7 @@ import net.coderbot.iris.gl.blending.BufferBlendInformation;
 import net.coderbot.iris.gl.texture.TextureScaleOverride;
 import net.coderbot.iris.helpers.Tri;
 import net.coderbot.iris.pipeline.PatchedShaderPrinter;
+import net.coderbot.iris.shaderpack.option.RealtimeSettings;
 import net.coderbot.iris.shaderpack.option.ShaderPackOptions;
 import net.coderbot.iris.shaderpack.preprocessor.PropertiesPreprocessor;
 import net.coderbot.iris.shaderpack.texture.TextureStage;
@@ -131,6 +132,43 @@ public class ShaderProperties {
 		// empty
 	}
 
+	private void parseCustomUniforms(Properties properties) {
+		properties.forEach((keyObject, valueObject) -> {
+			final String key = (String) keyObject;
+			final String value = (String) valueObject;
+
+			handlePassDirective("variable.", key, value, pass -> {
+				String[] parts = pass.split("\\.");
+				if (parts.length != 2) {
+					Iris.logger.warn("Custom variables should take the form of `variable.<type>.<name> = <expression>. Ignoring " + key);
+					return;
+				}
+
+				customUniforms.addVariable(parts[0], parts[1], value, false);
+			});
+
+			handlePassDirective("uniform.", key, value, pass -> {
+				String[] parts = pass.split("\\.");
+				if (parts.length != 2) {
+					Iris.logger.warn("Custom uniforms should take the form of `uniform.<type>.<name> = <expression>. Ignoring " + key);
+					return;
+				}
+
+				customUniforms.addVariable(parts[0], parts[1], value, true);
+			});
+		});
+	}
+
+	private static Properties loadProperties(String contents) {
+		final Properties properties = new OrderBackedProperties();
+		try {
+			properties.load(new StringReader(contents));
+		} catch (IOException e) {
+			Iris.logger.error("Error loading shaders.properties!", e);
+		}
+		return properties;
+	}
+
 	// TODO: Is there a better solution than having ShaderPack pass a root path to ShaderProperties to be able to read textures?
 	public ShaderProperties(String contents, ShaderPackOptions shaderPackOptions, Iterable<StringPair> environmentDefines) {
         final String preprocessedContents = PropertiesPreprocessor.preprocessSource(contents, shaderPackOptions, environmentDefines);
@@ -144,14 +182,11 @@ public class ShaderProperties {
 			}
 		}
 
-        final Properties preprocessed = new OrderBackedProperties();
-        final Properties original = new OrderBackedProperties();
-		try {
-			preprocessed.load(new StringReader(preprocessedContents));
-			original.load(new StringReader(contents));
-		} catch (IOException e) {
-			Iris.logger.error("Error loading shaders.properties!", e);
-		}
+		final Properties preprocessed = loadProperties(preprocessedContents);
+		final Properties original = loadProperties(contents);
+
+		final RealtimeSettings realtime = shaderPackOptions.getRealtimeSettings();
+		parseCustomUniforms(realtime.isEmpty() ? preprocessed : loadProperties(PropertiesPreprocessor.preprocessSource(contents, shaderPackOptions, environmentDefines, realtime)));
 
 		preprocessed.forEach((keyObject, valueObject) -> {
             final String key = (String) keyObject;
@@ -492,26 +527,6 @@ public class ShaderProperties {
 				}
 			});
 
-            handlePassDirective("variable.", key, value, pass -> {
-                String[] parts = pass.split("\\.");
-                if (parts.length != 2) {
-                    Iris.logger.warn("Custom variables should take the form of `variable.<type>.<name> = <expression>. Ignoring " + key);
-                    return;
-                }
-
-                customUniforms.addVariable(parts[0], parts[1], value, false);
-            });
-
-			handlePassDirective("uniform.", key, value, pass -> {
-				String[] parts = pass.split("\\.");
-				if (parts.length != 2) {
-					Iris.logger.warn("Custom uniforms sould take the form of `uniform.<type>.<name> = <expression>. Ignoring " + key);
-					return;
-				}
-
-				customUniforms.addVariable(parts[0], parts[1], value, true);
-			});
-
 			// TODO: Buffer size directives
 			// TODO: Conditional program enabling directives
 		});
@@ -766,8 +781,8 @@ public class ShaderProperties {
 		try {
 			final int index = Integer.parseInt(indexStr);
 
-			if (index > 8) {
-				Iris.logger.error("SSBO index " + index + " exceeds maximum of 8, buffers 9+ are reserved");
+			if (index > 12) {
+				Iris.logger.error("SSBO index " + index + " exceeds maximum of 12, buffers 13+ are reserved");
 				return;
 			}
 
