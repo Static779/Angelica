@@ -1192,6 +1192,7 @@ public class DisplayListManager {
     }
 
     private static void executeDisplayList(int list) {
+        GLSMDraws.otherWork++;
         if (Tracy.ENABLED) {
             listPlaybacks++;
             Tracy.beginZone(Z_GL_LIST_PLAYBACK);

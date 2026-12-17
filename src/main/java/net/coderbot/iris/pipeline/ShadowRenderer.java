@@ -11,6 +11,7 @@ import com.gtnewhorizons.angelica.compat.toremove.MatrixStack;
 import com.gtnewhorizons.angelica.config.AngelicaConfig;
 import com.gtnewhorizons.angelica.glsm.GLDebug;
 import com.gtnewhorizons.angelica.glsm.GLSMCurrentAttribs;
+import com.gtnewhorizons.angelica.glsm.GLSMDraws;
 import com.gtnewhorizons.angelica.glsm.GLSMDepthStencilAlpha;
 import com.gtnewhorizons.angelica.glsm.GLSMEnable;
 import com.gtnewhorizons.angelica.glsm.GLSMMatrices;
@@ -22,6 +23,7 @@ import com.gtnewhorizons.angelica.rendering.tesr.EntityShadowReplay;
 import com.gtnewhorizons.angelica.rendering.tesr.ModelPartBatcher;
 import com.gtnewhorizons.angelica.rendering.tesr.PendingTesrDraws;
 import com.gtnewhorizons.angelica.rendering.tesr.SectionBuiltBlockEntity;
+import com.gtnewhorizons.angelica.rendering.tesr.TeBudgetLog;
 import com.gtnewhorizons.angelica.rendering.tesr.TesrBatchRenderer;
 import com.gtnewhorizons.angelica.rendering.tesr.TileEntityLight;
 import com.gtnewhorizons.angelica.glsm.RenderSystem;
@@ -805,24 +807,42 @@ public class ShadowRenderer {
 	}
 
     private void renderTileEntity(TileEntity tile, double cameraX, double cameraY, double cameraZ, float partialTicks) {
+        if (!TeBudgetLog.active) {
+            renderTileEntity0(tile, cameraX, cameraY, cameraZ, partialTicks);
+            return;
+        }
+        final long t0 = System.nanoTime(), w0 = TeBudgetLog.work(), d0 = GLSMDraws.drawCalls, s0 = TeBudgetLog.stateCalls();
+        final int before = TeBudgetLog.shadowCulled;
+        try {
+            renderTileEntity0(tile, cameraX, cameraY, cameraZ, partialTicks);
+        } finally {
+            if (TeBudgetLog.shadowCulled == before) TeBudgetLog.record(tile, TeBudgetLog.SHADOW, t0, w0, d0, s0);
+        }
+    }
+
+    private void renderTileEntity0(TileEntity tile, double cameraX, double cameraY, double cameraZ, float partialTicks) {
         final double distSq = tile.getDistanceFrom(cameraX, cameraY, cameraZ);
         if (distSq >= tile.getMaxRenderDistanceSquared()) {
+            TeBudgetLog.shadowCulled++;
             return;
         }
         if (AngelicaConfig.cullShadowTileEntities) {
             final int maxD = AngelicaConfig.shadowTileEntityMaxDistance;
             if (distSq >= (double) maxD * maxD) {
+                TeBudgetLog.shadowCulled++;
                 return;
             }
             if (AngelicaConfig.shadowSkipInMeshTileEntities) {
                 final Block block = tile.getBlockType();
                 if (block != null && block.getRenderType() != -1) {
+                    TeBudgetLog.shadowCulled++;
                     return;
                 }
             }
         }
         if (tile instanceof SectionBuiltBlockEntity built && built.angelica$drawBuilt(
             (double) tile.xCoord - cameraX, (double) tile.yCoord - cameraY, (double) tile.zCoord - cameraZ)) {
+            TeBudgetLog.builtDraw = true;
             return;
         }
         final World world = tile.getWorldObj();
@@ -844,6 +864,8 @@ public class ShadowRenderer {
 
 	private void renderTileEntities(Object bufferSource, MatrixStack modelView, double cameraX, double cameraY, double cameraZ, float partialTicks, boolean hasEntityFrustum, boolean lightsOnly) {
 		profiler.startSection("iris_shadow_build_blockentities");
+		final boolean budget = TeBudgetLog.active;
+		if (budget) TeBudgetLog.phaseBegin(TeBudgetLog.PH_SHADOW);
 
 		int shadowTileEntities = 0;
 		BoxCuller culler = null;
@@ -904,6 +926,7 @@ public class ShadowRenderer {
         GLSMMatrices.glPopMatrix();
 
 		renderedShadowTileEntities = shadowTileEntities;
+		if (budget) TeBudgetLog.phaseEnd(TeBudgetLog.PH_SHADOW);
 
 		profiler.endSection();
 	}

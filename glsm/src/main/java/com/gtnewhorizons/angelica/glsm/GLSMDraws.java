@@ -37,6 +37,8 @@ public final class GLSMDraws {
     private GLSMDraws() {}
 
     public static long drawCalls;
+    /** Display list playbacks, streamed tessellator draws and glBegin/glEnd blocks, counted always (the tile entity budget log reads it). */
+    public static long otherWork;
 
     /**
      * Check if a display list exists (has been compiled and stored). Delegates to DisplayListManager.
@@ -85,6 +87,7 @@ public final class GLSMDraws {
         rejectExitCapture();
         final DirectTessellator result = ImmediateModeRecorder.end();
         if (result != null) {
+            otherWork++;
             if (DisplayListManager.isRecording()) {
                 if (DisplayListManager.isCompileAndExecute() && initConfig != null && initConfig.getDirectDrawer() != null) {
                     final CommandRecorder recorder = DisplayListManager.pauseRecording();

@@ -4,7 +4,6 @@ import com.gtnewhorizon.gtnhlib.bytebuf.MemoryUtilities;
 import com.gtnewhorizon.gtnhlib.bytebuf.Pointer;
 import com.gtnewhorizons.angelica.glsm.DisplayListManager.RecordMode;
 import com.gtnewhorizons.angelica.glsm.ffp.Instancing;
-import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
 import com.gtnewhorizons.angelica.glsm.ffp.ShaderManager;
 import com.gtnewhorizons.angelica.glsm.hooks.GLSMHooks;
 import com.gtnewhorizons.angelica.glsm.shader.ProgramBinaryCache;
@@ -86,7 +85,7 @@ public final class GLSMPrograms {
 
         final boolean caching = isCachingEnabled();
         if (!caching || program != glCtx.activeProgram) {
-            if (Tracy.ENABLED) programSwitches++;
+            programSwitches++;
             glCtx.programGeneration++;
             final int prev = glCtx.activeProgram;
             glCtx.activeProgram = program;

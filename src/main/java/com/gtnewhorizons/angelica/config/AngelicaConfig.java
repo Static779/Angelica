@@ -488,6 +488,15 @@ public class AngelicaConfig {
     public static boolean vramLog;
 
     @Config.Comment({
+        "Write a tile entity budget to logs/angelica-te-budget.log once a second: per tile entity class, its bounds class,",
+        "how many sit on the never-culled global list, dispatches and empty dispatches in main pass 0, main pass 1, the",
+        "shadow pass and the glow replay, CPU time, GL draw and state calls, and per mod; per phase, CPU and GPU time;",
+        "and a probe of cached render boxes. Costs a little CPU while on, nothing when off. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean teBudgetLog;
+
+    @Config.Comment({
         "Lazy render targets: scan the preprocessed shader pack for the colortex buffers it can touch (samplers, images,",
         "DRAWBUFFERS/RENDERTARGETS, clear/mipmap directives, size.buffer, flip and blend settings) and give every other",
         "buffer a 1x1 placeholder of the same format instead of a full-screen texture, skipping its per-frame clear.",
