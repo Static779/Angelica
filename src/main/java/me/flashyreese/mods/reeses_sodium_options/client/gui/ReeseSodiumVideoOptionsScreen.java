@@ -1,5 +1,6 @@
 package me.flashyreese.mods.reeses_sodium_options.client.gui;
 
+import com.gtnewhorizons.angelica.client.gui.CompatibilityOptionPages;
 import com.gtnewhorizons.angelica.client.gui.DynamicLightsOptionPages;
 import com.gtnewhorizons.angelica.client.gui.ExtrasOptionPages;
 import com.gtnewhorizons.angelica.client.gui.FontConfigScreen;
@@ -71,8 +72,9 @@ public class ReeseSodiumVideoOptionsScreen extends ScrollableGuiScreen {
     public ReeseSodiumVideoOptionsScreen(GuiScreen prevScreen) {
         this.prevScreen = prevScreen;
 
+        final var precisePosition = CompatibilityOptionPages.precisePosition();
         this.pages.add(RendererOptionPages.withLink(SodiumGameOptionPages.general(), this));
-        this.pages.add(RendererOptionPages.renderer());
+        this.pages.add(RendererOptionPages.renderer(precisePosition));
         this.pages.add(SodiumGameOptionPages.quality());
         this.pages.add(SodiumGameOptionPages.advanced());
         this.pages.add(SodiumGameOptionPages.performance());
@@ -80,6 +82,7 @@ public class ReeseSodiumVideoOptionsScreen extends ScrollableGuiScreen {
         this.pages.add(SodiumGameOptionPages.appearance());
         this.pages.add(ExtrasOptionPages.extras());
         this.pages.add(SodiumGameOptionPages.text());
+        this.pages.add(CompatibilityOptionPages.compatibility(precisePosition));
 
         if (DynamicLights.configEnabled) {
             this.pages.add(DynamicLightsOptionPages.dynamicLights());
