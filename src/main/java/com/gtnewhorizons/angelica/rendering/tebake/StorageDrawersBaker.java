@@ -65,7 +65,7 @@ public final class StorageDrawersBaker {
             CallSites.require(tile.getName(), "clientUpdateCount", "func_147479_m");
             CallSites.require(tile.getName(), "onDataPacket", "func_147479_m");
             CallSites.require(tile.getName() + "Comp", "clientUpdateCount", "func_147479_m");
-            CallSites.require(drawersBlock.getName(), List.of("onBlockActivated", "func_149727_a"), List.of("markBlockForUpdate", "func_147471_g"));
+            CallSites.require(drawersBlock.getName(), List.of("onBlockActivated", "func_149727_a"), List.of("markBlockForUpdate", "func_147471_g"), 2);
             settings = config.getClass().getField("cache").get(config);
             showsBars = lookup.unreflectGetter(settings.getClass().getField("enableIndicatorUpgrades"));
             ready = true;

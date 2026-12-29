@@ -41,18 +41,24 @@ public abstract class MixinTileEntityDrawers_Baking implements BakedTileEntity {
     }
 
     @Unique
-    private NBTTagCompound angelica$lastPacket;
+    private NBTTagCompound angelica$lastPacket, angelica$beforePacket;
 
     @Inject(method = "onDataPacket", at = @At("HEAD"))
-    private void angelica$rememberFillBeforePacket(CallbackInfo ci) {
-        angelica$fillBefore = TeBaking.fillBefore((TileEntity) (Object) this);
+    private void angelica$rememberBeforePacket(CallbackInfo ci) {
+        if (!TeBaking.bakesStorage()) return;
+        final TileEntity self = (TileEntity) (Object) this;
+        angelica$fillBefore = TeBaking.fillBefore(self);
+        final NBTTagCompound tag = new NBTTagCompound();
+        self.writeToNBT(tag);
+        angelica$beforePacket = StorageDrawersBaker.withoutAmounts(tag);
     }
 
     @WrapWithCondition(method = "onDataPacket", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;func_147479_m(III)V"))
     private boolean angelica$onlyWhenPacketIsVisible(World world, int x, int y, int z, @Local(argsOnly = true) S35PacketUpdateTileEntity packet) {
-        final NBTTagCompound last = angelica$lastPacket;
+        final NBTTagCompound last = angelica$lastPacket, before = angelica$beforePacket;
+        angelica$beforePacket = null;
         angelica$lastPacket = TeBaking.bakesStorage() ? StorageDrawersBaker.withoutAmounts(packet.func_148857_g()) : null;
-        return TeBaking.packetLooksDifferent((TileEntity) (Object) this, last, angelica$lastPacket, angelica$fillBefore);
+        return TeBaking.packetLooksDifferent((TileEntity) (Object) this, last, before, angelica$lastPacket, angelica$fillBefore);
     }
 
     @Override

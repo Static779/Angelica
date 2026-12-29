@@ -11,7 +11,7 @@ import java.util.Map;
  * the lit and unlit end), and modelling one takes far longer than copying it. Client thread only.
  */
 public final class PipeBodies {
-    private static final int INTS_PER_VERTEX = 8, COLOR = 5, LIGHT = 7;
+    static final int INTS_PER_VERTEX = 8, COLOR = 5, LIGHT = 7;
     /** 64 MB. Around a thousand looks, far more than a base has. */
     private static final int MAX_INTS = 16 << 20;
 

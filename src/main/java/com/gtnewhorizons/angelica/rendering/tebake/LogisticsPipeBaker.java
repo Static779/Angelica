@@ -79,6 +79,7 @@ public final class LogisticsPipeBaker {
             } else {
                 TeBaking.pipeBodiesReused++;
             }
+            TeBaking.pipeQuads += body.length / (4 * PipeBodies.INTS_PER_VERTEX);
             final int from = tess.rawBufferIndex;
             sink.angelica$appendVertices(body);
             PipeBodies.place(tess.rawBuffer, from, tess.rawBufferIndex, (float) (x + tess.xOffset), (float) (y + tess.yOffset),

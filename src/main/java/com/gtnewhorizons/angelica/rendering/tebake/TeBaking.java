@@ -15,7 +15,6 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.client.event.TextureStitchEvent;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -50,7 +49,7 @@ public final class TeBaking {
     private static final Set<String> warned = new HashSet<>();
 
     /** Counters for the budget log, all since launch. Those written by workers are atomic. */
-    public static long refreshes, refreshesUnchanged, amountRebuildsSaved, pipeBodiesReused, pipeBodiesModelled, captureNanos;
+    public static long refreshes, refreshesUnchanged, amountRebuildsSaved, pipeBodiesReused, pipeBodiesModelled, pipeQuads, captureNanos;
     public static final AtomicLong quadsMeshed = new AtomicLong(), leftOffLists = new AtomicLong(), emptyMachines = new AtomicLong(),
         sectionsMeshed = new AtomicLong(), meshNanos = new AtomicLong();
 
@@ -131,11 +130,8 @@ public final class TeBaking {
      * drawers and barrels do not on the client.
      */
     private static void forEachLoaded(WorldClient world, Consumer<TileEntity> action) {
-        final List<Chunk> chunks = ((ClientChunkList) world.getChunkProvider()).angelica$loadedChunks();
-        for (int i = 0; i < chunks.size(); i++) {
-            final Chunk chunk = chunks.get(i);
-            // A chunk the server sent twice is in the list twice, and only the newer one is in the world.
-            if (world.getChunkFromChunkCoords(chunk.xPosition, chunk.zPosition) != chunk) continue;
+        if (!(world.getChunkProvider() instanceof ClientChunkList provider)) return;
+        for (Chunk chunk : provider.angelica$loadedChunks()) {
             for (Object o : chunk.chunkTileEntityMap.values()) {
                 final TileEntity te = (TileEntity) o;
                 if (te.hasWorldObj() && !te.isInvalid()) action.accept(te);
@@ -212,10 +208,11 @@ public final class TeBaking {
      * locked drawer runs empty and for every handful put in by hand.
      *
      * @param last what the previous packet said without amounts, or null
-     * @param now the same for this one
+     * @param before what the drawer was just before this one: a click changes it ahead of the server, which may refuse
+     * @param now what this one says
      */
-    public static boolean packetLooksDifferent(TileEntity te, NBTTagCompound last, NBTTagCompound now, long fillBefore) {
-        if (!storage || last == null || !last.equals(now) || te instanceof BakedTileEntity baked && refresh(baked)) return true;
+    public static boolean packetLooksDifferent(TileEntity te, NBTTagCompound last, NBTTagCompound before, NBTTagCompound now, long fillBefore) {
+        if (!storage || last == null || !last.equals(now) || !now.equals(before) || te instanceof BakedTileEntity baked && refresh(baked)) return true;
         return fillLooksDifferent(te, fillBefore);
     }
 

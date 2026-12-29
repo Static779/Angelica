@@ -154,6 +154,8 @@ public final class IconSheet {
             GLSMTextures.forcePixelPackState(PixelStoreState.DEFAULT);
             GLSMFramebuffer.glReadPixels(sprite.getOriginX(), sprite.getOriginY(), size, size, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, bytes);
         } finally {
+            // An atlas still attached would stay in video memory after a resource pack change.
+            GLSMFramebuffer.attachTextureForReading(GL30.GL_COLOR_ATTACHMENT0, 0);
             GLSMTextures.restorePixelPackState(PixelStoreState.DEFAULT);
             GLSMBuffers.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, previousPack);
             GLSMFramebuffer.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);

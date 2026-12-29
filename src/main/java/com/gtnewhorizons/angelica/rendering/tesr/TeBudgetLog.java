@@ -160,13 +160,12 @@ public final class TeBudgetLog {
         }
         if (!wasActive) {
             reset();
-            windowStart = now;
-            lastFrame = now;
             wasActive = true;
             active = true;
             sampleFrame = true;
             header();
             BakeReport.begin();
+            lastFrame = windowStart = System.nanoTime();
             return;
         }
         frames++;
@@ -330,8 +329,7 @@ public final class TeBudgetLog {
             gpuChecked = true;
             try {
                 final ContextCapabilities caps = GLContext.getCapabilities();
-                gpuSupported = (caps.OpenGL33 || caps.GL_ARB_timer_query)
-                    && GL15.glGetQuery(GL33.GL_TIMESTAMP, GL15.GL_QUERY_COUNTER_BITS) > 0;
+                gpuSupported = caps.OpenGL33 || caps.GL_ARB_timer_query;
                 if (gpuSupported) {
                     for (int p = 0; p < PHASES; p++) {
                         if (!PHASE_GPU[p]) continue;

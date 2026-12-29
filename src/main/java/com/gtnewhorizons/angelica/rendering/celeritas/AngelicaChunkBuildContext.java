@@ -276,6 +276,8 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
         final boolean hasDynamicLights = chunkLightSources != null && !chunkLightSources.isEmpty();
         final int blockX = blockRenderContext.localPosX, blockY = blockRenderContext.localPosY, blockZ = blockRenderContext.localPosZ;
         final float[] from = quads.vertices();
+        // Terrain reads the light map half a step darker than tile entities do. Shader packs do their own reading.
+        final int halfStep = IrisApi.getInstance().isShaderPackInUse() ? 0 : 0x00080008;
         int litSide = -1, light = 0;
         boolean covered = false;
 
@@ -305,6 +307,7 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
                     final double level = dynamicLightsInstance.getDynamicLightLevelFromSources(originX + vertex.x, originY + vertex.y, originZ + vertex.z, chunkLightSources);
                     if (level > 0) vertex.light = dynamicLightsInstance.getLightmapWithDynamicLight(level, vertex.light);
                 }
+                vertex.light += halfStep;
             }
             final int normal = QuadUtil.calculateNormal(vertices);
             for (int i = 0; i < 4; i++) {
@@ -314,7 +317,7 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
             final TextureAtlasSprite sprite = quads.sprite(quad);
             if (sprite != null && sprite.hasAnimationMetadata()) animatedSprites.add(sprite);
 
-            final Material material = quads.isOnSheet(quad) ? AngelicaRenderPassConfiguration.ITEMS_MATERIAL : AngelicaRenderPassConfiguration.CUTOUT_MIPPED_MATERIAL;
+            final Material material = quads.isOnSheet(quad) ? AngelicaRenderPassConfiguration.ITEMS_MATERIAL : AngelicaRenderPassConfiguration.CUTOUT_MATERIAL;
             final var builder = buffers.get(material);
             if (builder.getEncoder() instanceof ContextAwareChunkVertexEncoder iris) iris.setContext(blockRenderContext);
             builder.getVertexBuffer(QuadUtil.findNormalFace(normal)).push(vertices, material);
