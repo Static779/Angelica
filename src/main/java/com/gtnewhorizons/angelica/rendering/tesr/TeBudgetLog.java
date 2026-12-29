@@ -56,11 +56,11 @@ public final class TeBudgetLog {
     private static final String[] PASS_NAMES = {"main pass 0", "main pass 1", "shadow pass", "glow replay"};
 
     /** Phases timed on CPU and GPU. FLUSH_0 is the batched-draw flush at the end of main pass 0, nested inside it. */
-    public static final int PH_MAIN_0 = 0, PH_MAIN_1 = 1, PH_SHADOW = 2, PH_GLOW = 3, PH_FLUSH_0 = 4, PH_COLLECT_0 = 5, PH_WALLS = 6;
-    private static final int PHASES = 7;
+    public static final int PH_MAIN_0 = 0, PH_MAIN_1 = 1, PH_SHADOW = 2, PH_GLOW = 3, PH_FLUSH_0 = 4, PH_COLLECT_0 = 5, PH_WALLS = 6, PH_BAKED_ICONS = 7;
+    private static final int PHASES = 8;
     private static final String[] PHASE_NAMES = {"main pass 0 (all)", "main pass 1", "shadow TEs", "glow replay",
-        "  batched flush (pass 0)", "  collect + sort (pass 0)", "  wall test (render thread)"};
-    private static final boolean[] PHASE_GPU = {true, true, true, true, true, false, false};
+        "  batched flush (pass 0)", "  collect + sort (pass 0)", "  wall test (render thread)", "baked icons (terrain)"};
+    private static final boolean[] PHASE_GPU = {true, true, true, true, true, false, false, true};
 
     private static final long MAX_BYTES = 16L * 1024 * 1024;
     private static final long WINDOW_NANOS = 1_000_000_000L;

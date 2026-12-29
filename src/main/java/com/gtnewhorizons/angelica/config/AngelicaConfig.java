@@ -523,6 +523,35 @@ public class AngelicaConfig {
     public static String[] tileEntityOcclusionClasses;
 
     @Config.Comment({
+        "Put the item icons on Storage Drawers and JABBA barrels into the chunk mesh, so they are not drawn again by a",
+        "renderer every frame. The mesh is rebuilt when the shown item changes, never for an amount. Amounts are left out",
+        "unless bakeKeepsAmounts is on. Icons that move or need their own renderer stay as they were. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean bakeStorageIcons;
+
+    @Config.Comment({
+        "With bakeStorageIcons: still write the amounts on drawers and barrels, from their renderers, every frame.",
+        "Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean bakeKeepsAmounts;
+
+    @Config.Comment({
+        "Put the bodies of Logistics Pipes into the chunk mesh. Items, fluids, signs and gates still come from the pipe's",
+        "renderer. Uses more video memory: a pipe body has 1400 to 2600 corners. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean bakePipeBodies;
+
+    @Config.Comment({
+        "Do not call GregTech's machine renderer for machines it draws nothing for, which is nearly all of them.",
+        "Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean skipEmptyMachineRenderers;
+
+    @Config.Comment({
         "Lazy render targets: scan the preprocessed shader pack for the colortex buffers it can touch (samplers, images,",
         "DRAWBUFFERS/RENDERTARGETS, clear/mipmap directives, size.buffer, flip and blend settings) and give every other",
         "buffer a 1x1 placeholder of the same format instead of a full-screen texture, skipping its per-frame clear.",

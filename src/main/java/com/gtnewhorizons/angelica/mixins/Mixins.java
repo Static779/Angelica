@@ -97,6 +97,38 @@ public enum Mixins implements IMixins {
         .addClientMixins("client.railcraft.MixinRenderBlockLamp")
     ),
 
+    BAKE_STORAGE_DRAWERS(new MixinBuilder("Bake Storage Drawers item icons into the chunk mesh")
+        .setPhase(Phase.LATE)
+        .addRequiredMod(TargetedMod.STORAGE_DRAWERS)
+        .addClientMixins(
+            "client.storagedrawers.MixinBlockDrawers_Baking"
+            , "client.storagedrawers.MixinTileEntityDrawers_Baking"
+            , "client.storagedrawers.MixinTileEntityDrawersComp_Baking"
+            , "client.storagedrawers.MixinTileEntityDrawersRenderer_Baking"
+        )
+    ),
+
+    BAKE_JABBA_BARRELS(new MixinBuilder("Bake JABBA barrel item icons into the chunk mesh")
+        .setPhase(Phase.LATE)
+        .addRequiredMod(TargetedMod.JABBA)
+        .addClientMixins(
+            "client.jabba.MixinBarrelMessages_Baking"
+            , "client.jabba.MixinTileEntityBarrel_Baking"
+            , "client.jabba.MixinTileEntityBarrelRenderer_Baking"
+        )
+    ),
+
+    BAKE_LOGISTICS_PIPES(new MixinBuilder("Bake Logistics Pipes bodies into the chunk mesh")
+        .setPhase(Phase.LATE)
+        .addRequiredMod(TargetedMod.LOGISTICS_PIPES)
+        .addClientMixins(
+            "client.logisticspipes.MixinLogisticsNewPipeWorldRenderer_Baking"
+            , "client.logisticspipes.MixinLogisticsNewRenderPipe_Baking"
+            , "client.logisticspipes.MixinLogisticsPipeWorldRenderer_Baking"
+            , "client.logisticspipes.MixinLogisticsTileGenericPipe_Baking"
+        )
+    ),
+
     BOTANIA_DEBUG_SCREEN(new MixinBuilder("Move Botania's F3 text into its own debug screen group")
         .setPhase(Phase.LATE)
         .addRequiredMod(TargetedMod.BOTANIA)

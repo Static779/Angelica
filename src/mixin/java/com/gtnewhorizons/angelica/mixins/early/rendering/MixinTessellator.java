@@ -1,6 +1,7 @@
 package com.gtnewhorizons.angelica.mixins.early.rendering;
 
 import com.gtnewhorizons.angelica.rendering.StateAwareTessellator;
+import com.gtnewhorizons.angelica.rendering.celeritas.BakedVertexSink;
 import com.gtnewhorizons.angelica.rendering.celeritas.BiomeBlendTessellator;
 import com.gtnewhorizons.angelica.rendering.celeritas.BiomeVertexBlender;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -13,8 +14,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.Arrays;
+
 @Mixin(Tessellator.class)
-public class MixinTessellator implements StateAwareTessellator, BiomeBlendTessellator {
+public class MixinTessellator implements StateAwareTessellator, BiomeBlendTessellator, BakedVertexSink {
     @Unique
     private BiomeVertexBlender angelica$biomeBlender;
 
@@ -82,6 +85,40 @@ public class MixinTessellator implements StateAwareTessellator, BiomeBlendTessel
 
         this.vertexStates.add(state);
         this.shaderOverrideBlockIds.add(currentShaderOverrideBlockId);
+    }
+
+    @Override
+    public void angelica$appendVertices(int[] vertices) {
+        final Tessellator self = (Tessellator) (Object) this;
+        final int end = self.rawBufferIndex + vertices.length;
+        // Vanilla grows the buffer when fewer than 32 ints would be left, and doubles from rawBufferSize.
+        if (end + 32 >= self.rawBufferSize || self.rawBuffer == null) {
+            int size = Math.max(self.rawBufferSize, 0x10000);
+            while (end + 32 >= size) size *= 2;
+            self.rawBuffer = self.rawBuffer == null ? new int[size] : Arrays.copyOf(self.rawBuffer, size);
+            self.rawBufferSize = size;
+        }
+        System.arraycopy(vertices, 0, self.rawBuffer, self.rawBufferIndex, vertices.length);
+        self.rawBufferIndex = end;
+        final int count = vertices.length / 8;
+        self.vertexCount += count;
+        self.addedVertices += count;
+        for (int i = 0; i < count; i++) {
+            this.vertexStates.add(0);
+            this.shaderOverrideBlockIds.add(currentShaderOverrideBlockId);
+        }
+    }
+
+    @Override
+    public void angelica$truncate(int vertexCount) {
+        final Tessellator self = (Tessellator) (Object) this;
+        self.addedVertices -= self.vertexCount - vertexCount;
+        self.vertexCount = vertexCount;
+        self.rawBufferIndex = vertexCount * 8;
+        if (this.vertexStates.size() > vertexCount) {
+            this.vertexStates.size(vertexCount);
+            this.shaderOverrideBlockIds.size(vertexCount);
+        }
     }
 
     @Inject(method = "reset", at = @At("RETURN"))

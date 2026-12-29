@@ -14,6 +14,7 @@ import com.gtnewhorizons.angelica.rendering.celeritas.iris.ContextAwareChunkVert
 import com.gtnewhorizons.angelica.rendering.celeritas.light.LightDataCache;
 import com.gtnewhorizons.angelica.rendering.celeritas.light.VanillaDiffuseProvider;
 import com.gtnewhorizons.angelica.rendering.celeritas.world.WorldSlice;
+import com.gtnewhorizons.angelica.rendering.tebake.BakedQuads;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import lombok.Getter;
 import net.coderbot.iris.block_rendering.BlockRenderingSettings;
@@ -24,6 +25,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.IBlockAccess;
+import net.minecraftforge.common.util.ForgeDirection;
 import org.embeddedt.embeddium.api.util.ColorABGR;
 import org.embeddedt.embeddium.impl.model.light.LightPipeline;
 import org.embeddedt.embeddium.impl.model.light.data.QuadLightData;
@@ -260,6 +262,61 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
             }
 
             builder.getVertexBuffer(facing).push(vertices, correctMaterial);
+        }
+    }
+
+    /**
+     * Adds the finished quads of a tile entity at the block {@link #blockRenderContext} is set to. The light is that of
+     * the block in front of each quad, as the renderers they come from use; a quad against a solid block is left out.
+     */
+    @SuppressWarnings("unchecked")
+    public void pushBaked(BakedQuads quads, IBlockAccess world, ChunkBuildBuffers buffers) {
+        final var animatedSprites = ((MinecraftBuiltRenderSectionData<TextureAtlasSprite, TileEntity>) buffers.getSectionContextBundle()).animatedSprites;
+        final boolean hasDynamicLights = chunkLightSources != null && !chunkLightSources.isEmpty();
+        final int blockX = blockRenderContext.localPosX, blockY = blockRenderContext.localPosY, blockZ = blockRenderContext.localPosZ;
+        final float[] from = quads.vertices();
+        int litSide = -1, light = 0;
+        boolean hidden = false;
+
+        for (int quad = 0, at = 0; quad < quads.count(); quad++) {
+            final int side = quads.side(quad);
+            if (side != litSide) {
+                final ForgeDirection dir = ForgeDirection.getOrientation(side);
+                final int x = originX + blockX + dir.offsetX, y = originY + blockY + dir.offsetY, z = originZ + blockZ + dir.offsetZ;
+                hidden = world.getBlock(x, y, z).isOpaqueCube();
+                light = hidden ? 0 : world.getLightBrightnessForSkyBlocks(x, y, z, 0);
+                litSide = side;
+            }
+            if (hidden) {
+                at += BakedQuads.FLOATS_PER_QUAD;
+                continue;
+            }
+            for (int i = 0; i < 4; i++) {
+                final var vertex = vertices[i];
+                vertex.x = blockX + from[at++];
+                vertex.y = blockY + from[at++];
+                vertex.z = blockZ + from[at++];
+                vertex.u = from[at++];
+                vertex.v = from[at++];
+                vertex.color = quads.color(quad);
+                vertex.light = light;
+                if (hasDynamicLights) {
+                    final double level = dynamicLightsInstance.getDynamicLightLevelFromSources(originX + vertex.x, originY + vertex.y, originZ + vertex.z, chunkLightSources);
+                    if (level > 0) vertex.light = dynamicLightsInstance.getLightmapWithDynamicLight(level, vertex.light);
+                }
+            }
+            final int normal = QuadUtil.calculateNormal(vertices);
+            for (int i = 0; i < 4; i++) {
+                vertices[i].trueNormal = normal;
+                vertices[i].vanillaNormal = normal;
+            }
+            final TextureAtlasSprite sprite = quads.sprite(quad);
+            if (sprite.hasAnimationMetadata()) animatedSprites.add(sprite);
+
+            final Material material = quads.usesItemsAtlas(quad) ? AngelicaRenderPassConfiguration.ITEMS_MATERIAL : AngelicaRenderPassConfiguration.CUTOUT_MATERIAL;
+            final var builder = buffers.get(material);
+            if (builder.getEncoder() instanceof ContextAwareChunkVertexEncoder iris) iris.setContext(blockRenderContext);
+            builder.getVertexBuffer(QuadUtil.findNormalFace(normal)).push(vertices, material);
         }
     }
 

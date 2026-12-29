@@ -773,6 +773,38 @@ public class SodiumGameOptionPages {
                         .setBinding((opts, value) -> AngelicaConfig.tileEntityOcclusion = value,
                             opts -> AngelicaConfig.tileEntityOcclusion)
                         .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.bakeStorageIcons"))
+                        .setTooltip(I18n.format("options.angelica.bakeStorageIcons.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.bakeStorageIcons = value,
+                            opts -> AngelicaConfig.bakeStorageIcons)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.bakeKeepsAmounts"))
+                        .setTooltip(I18n.format("options.angelica.bakeKeepsAmounts.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> AngelicaConfig.bakeKeepsAmounts = value,
+                            opts -> AngelicaConfig.bakeKeepsAmounts)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.bakePipeBodies"))
+                        .setTooltip(I18n.format("options.angelica.bakePipeBodies.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.bakePipeBodies = value,
+                            opts -> AngelicaConfig.bakePipeBodies)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.skipEmptyMachineRenderers"))
+                        .setTooltip(I18n.format("options.angelica.skipEmptyMachineRenderers.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> AngelicaConfig.skipEmptyMachineRenderers = value,
+                            opts -> AngelicaConfig.skipEmptyMachineRenderers)
+                        .build())
                 .build());
 
             groups.add(OptionGroup.createBuilder()

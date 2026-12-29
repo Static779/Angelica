@@ -428,7 +428,13 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Ang
             final CameraTransform realCamera = cameraTransform(x, y, z);
             final CameraTransform occlusionCamera = this.getLastViewport().getTransform();
             for (final TerrainRenderPass pass : passes) {
+                final boolean items = pass == AngelicaRenderPassConfiguration.ITEMS_PASS;
+                // An icon lies on the front it is drawn on, so its shadow is that front's shadow.
+                if (items && renderSectionManager.isInShadowPass()) continue;
+                final boolean timed = items && TeBudgetLog.active;
+                if (timed) TeBudgetLog.phaseBegin(TeBudgetLog.PH_BAKED_ICONS);
                 this.renderSectionManager.renderLayer(matrices, pass, occlusionCamera, realCamera);
+                if (timed) TeBudgetLog.phaseEnd(TeBudgetLog.PH_BAKED_ICONS);
             }
         }
 
