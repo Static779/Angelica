@@ -1,11 +1,9 @@
 package com.gtnewhorizons.angelica.rendering.tebake;
 
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-
 import java.util.Arrays;
 
 /**
- * Finished quads for one tile entity, relative to its block. Built on the client thread and never changed afterwards;
+ * Finished quads for one tile entity, relative to its block, all with pictures from the {@link IconSheet}. Built on the client thread and never changed afterwards;
  * the mesh worker only copies them.
  */
 public final class BakedQuads {
@@ -16,8 +14,6 @@ public final class BakedQuads {
     final float[] vertices;
     /** ABGR, one per quad. */
     final int[] colors;
-    final TextureAtlasSprite[] sprites;
-    final boolean[] onSheet;
     /** Direction the quad faces, as a Forge ordinal. Its light comes from the block on that side. */
     final byte[] sides;
     private int count;
@@ -25,8 +21,6 @@ public final class BakedQuads {
     BakedQuads(int capacity) {
         vertices = new float[capacity * FLOATS_PER_QUAD];
         colors = new int[capacity];
-        sprites = new TextureAtlasSprite[capacity];
-        onSheet = new boolean[capacity];
         sides = new byte[capacity];
     }
 
@@ -42,15 +36,6 @@ public final class BakedQuads {
         return colors[quad];
     }
 
-    /** The block picture used, or null for a quad on the {@link IconSheet}. */
-    public TextureAtlasSprite sprite(int quad) {
-        return sprites[quad];
-    }
-
-    public boolean isOnSheet(int quad) {
-        return onSheet[quad];
-    }
-
     /** Whether the quad lies on, or just inside or outside, the side of the block it faces. */
     public boolean isAtFace(int quad) {
         final int side = sides[quad];
@@ -63,9 +48,7 @@ public final class BakedQuads {
     }
 
     /** Adds the quad whose twenty floats were just written at {@link #cursor()}. */
-    void commit(TextureAtlasSprite sprite, boolean sheet, int abgr, int side) {
-        sprites[count] = sprite;
-        onSheet[count] = sheet;
+    void commit(int abgr, int side) {
         colors[count] = abgr;
         sides[count] = (byte) side;
         count++;
@@ -80,8 +63,7 @@ public final class BakedQuads {
         if (this == o) return true;
         if (!(o instanceof BakedQuads other) || count != other.count) return false;
         for (int i = 0; i < count; i++) {
-            if (colors[i] != other.colors[i] || sides[i] != other.sides[i] || onSheet[i] != other.onSheet[i]
-                || sprites[i] != other.sprites[i]) return false;
+            if (colors[i] != other.colors[i] || sides[i] != other.sides[i]) return false;
         }
         for (int i = 0; i < count * FLOATS_PER_QUAD; i++) {
             if (Float.floatToIntBits(vertices[i]) != Float.floatToIntBits(other.vertices[i])) return false;

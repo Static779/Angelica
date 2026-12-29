@@ -7,7 +7,8 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
  * atlases, or the three visible sides of a block. Made on the client thread, never changed afterwards, so any
  * thread may read it.
  *
- * @param sheetUv where a flat icon's finished picture is on the {@link IconSheet}: least u and v, then greatest
+ * @param sheetUv where the finished pictures are on the {@link IconSheet}, one for a flat icon and one for each side of a
+ *     block: least u and v, then greatest
  * @param refusal why the item cannot be baked, or null if it can
  */
 public record BakedIcon(Layer[] layers, boolean cube, float[] sheetUv, String refusal) {

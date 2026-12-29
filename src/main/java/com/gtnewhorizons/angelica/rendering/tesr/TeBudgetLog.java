@@ -6,6 +6,7 @@ import com.gtnewhorizons.angelica.glsm.GLSMDraws;
 import com.gtnewhorizons.angelica.glsm.GLSMPrograms;
 import com.gtnewhorizons.angelica.glsm.GLSMQueries;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
+import com.gtnewhorizons.angelica.glsm.GLStateManager;
 import com.gtnewhorizons.angelica.mixins.interfaces.ITileEntityBoundingBoxCache;
 import com.gtnewhorizons.angelica.rendering.TileEntityRenderBoundsRegistry;
 import com.gtnewhorizons.angelica.proxy.ClientProxy;
@@ -18,10 +19,8 @@ import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.launchwrapper.Launch;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
-import org.lwjgl.opengl.ContextCapabilities;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL33;
-import org.lwjgl.opengl.GLContext;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -328,8 +327,7 @@ public final class TeBudgetLog {
         if (!gpuChecked) {
             gpuChecked = true;
             try {
-                final ContextCapabilities caps = GLContext.getCapabilities();
-                gpuSupported = caps.OpenGL33 || caps.GL_ARB_timer_query;
+                gpuSupported = GLStateManager.capabilities.OpenGL33 || GLStateManager.capabilities.GL_ARB_timer_query;
                 if (gpuSupported) {
                     for (int p = 0; p < PHASES; p++) {
                         if (!PHASE_GPU[p]) continue;

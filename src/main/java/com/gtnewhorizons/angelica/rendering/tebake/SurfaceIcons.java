@@ -1,6 +1,5 @@
 package com.gtnewhorizons.angelica.rendering.tebake;
 
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -72,24 +71,18 @@ final class SurfaceIcons {
     }
 
     static int quadsFor(BakedIcon icon) {
-        return icon.cube() ? icon.layers().length : icon.sheetUv() != null ? 1 : 0;
+        return icon.sheetUv() == null ? 0 : icon.sheetUv().length / 4;
     }
 
     static void add(BakedQuads out, BakedIcon icon, Matrix4f place, int side) {
-        if (!icon.cube()) {
-            final float[] uv = icon.sheetUv();
-            if (uv != null) addQuad(out, null, uv[0], uv[1], uv[2], uv[3], 0xFFFFFFFF, FLAT, place, side);
-            return;
-        }
-        for (int i = 0; i < icon.layers().length; i++) {
-            final BakedIcon.Layer layer = icon.layers()[i];
-            final TextureAtlasSprite sprite = layer.sprite();
-            addQuad(out, sprite, sprite.getMinU(), sprite.getMinV(), sprite.getMaxU(), sprite.getMaxV(),
-                abgr(layer.rgb(), BakedIcon.CUBE_SHADE[i]), CUBE[i], place, side);
+        final float[] uv = icon.sheetUv();
+        for (int i = 0; i < quadsFor(icon); i++) {
+            final int color = icon.cube() ? abgr(0xFFFFFF, BakedIcon.CUBE_SHADE[i]) : 0xFFFFFFFF;
+            addQuad(out, uv, i * 4, color, icon.cube() ? CUBE[i] : FLAT, place, side);
         }
     }
 
-    private static void addQuad(BakedQuads out, TextureAtlasSprite sprite, float minU, float minV, float maxU, float maxV, int abgr, float[][] corners, Matrix4f place, int side) {
+    private static void addQuad(BakedQuads out, float[] uv, int picture, int abgr, float[][] corners, Matrix4f place, int side) {
         final Vector3f[] p = new Vector3f[4];
         for (int i = 0; i < 4; i++) p[i] = place.transformPosition(corners[i][0], corners[i][1], 0, new Vector3f());
         final Vector3f normal = new Vector3f(p[1]).sub(p[0]).cross(new Vector3f(p[2]).sub(p[0]));
@@ -101,10 +94,10 @@ final class SurfaceIcons {
             out.vertices[at++] = p[c].x;
             out.vertices[at++] = p[c].y;
             out.vertices[at++] = p[c].z;
-            out.vertices[at++] = corners[c][2] == 0 ? minU : maxU;
-            out.vertices[at++] = corners[c][3] == 0 ? minV : maxV;
+            out.vertices[at++] = uv[picture + (corners[c][2] == 0 ? 0 : 2)];
+            out.vertices[at++] = uv[picture + (corners[c][3] == 0 ? 1 : 3)];
         }
-        out.commit(sprite, sprite == null, abgr, side);
+        out.commit(abgr, side);
     }
 
     static int abgr(int rgb, float shade) {

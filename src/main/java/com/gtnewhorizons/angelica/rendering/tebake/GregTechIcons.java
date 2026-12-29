@@ -93,13 +93,13 @@ final class GregTechIcons {
             final IIcon base = (IIcon) icon.invoke(item, meta, pass);
             if (base != null) {
                 final short[] tint = (short[]) rgba.invoke(item, stack);
-                final String problem = ItemIcons.addFlatLayer(layers, base, true, rgb(tint));
+                final String problem = ItemIcons.addLayer(layers, base, true, rgb(tint));
                 if (problem != null) return BakedIcon.refused(problem);
             }
             final IIcon top = (IIcon) overlay.invoke(item, meta, pass);
             if (top != null && top != invisible) {
                 final boolean itemsAtlas = stack.getItem().getSpriteNumber() == 1;
-                final String problem = ItemIcons.addFlatLayer(layers, top, itemsAtlas, 0xFFFFFF);
+                final String problem = ItemIcons.addLayer(layers, top, itemsAtlas, 0xFFFFFF);
                 if (problem != null) return BakedIcon.refused(problem);
             }
         }
@@ -120,7 +120,7 @@ final class GregTechIcons {
         final IIcon only = (IIcon) Array.get(icons, 0);
         if (only == null) return BakedIcon.refused("has no icon");
         final List<BakedIcon.Layer> layers = new ArrayList<>(1);
-        final String problem = ItemIcons.addFlatLayer(layers, only, true, 0xFFFFFF);
+        final String problem = ItemIcons.addLayer(layers, only, true, 0xFFFFFF);
         return problem != null ? BakedIcon.refused(problem) : BakedIcon.flat(layers.toArray(new BakedIcon.Layer[0]));
     }
 

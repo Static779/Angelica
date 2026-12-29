@@ -270,9 +270,7 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
      * the block in front of each quad, as the renderers they come from use. A quad right against a solid block is left
      * out; the front of a half drawer is not, since half a block of air is left to look through.
      */
-    @SuppressWarnings("unchecked")
     public void pushBaked(BakedQuads quads, IBlockAccess world, ChunkBuildBuffers buffers) {
-        final var animatedSprites = ((MinecraftBuiltRenderSectionData<TextureAtlasSprite, TileEntity>) buffers.getSectionContextBundle()).animatedSprites;
         final boolean hasDynamicLights = chunkLightSources != null && !chunkLightSources.isEmpty();
         final int blockX = blockRenderContext.localPosX, blockY = blockRenderContext.localPosY, blockZ = blockRenderContext.localPosZ;
         final float[] from = quads.vertices();
@@ -314,10 +312,7 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
                 vertices[i].trueNormal = normal;
                 vertices[i].vanillaNormal = normal;
             }
-            final TextureAtlasSprite sprite = quads.sprite(quad);
-            if (sprite != null && sprite.hasAnimationMetadata()) animatedSprites.add(sprite);
-
-            final Material material = quads.isOnSheet(quad) ? AngelicaRenderPassConfiguration.ITEMS_MATERIAL : AngelicaRenderPassConfiguration.CUTOUT_MATERIAL;
+            final Material material = AngelicaRenderPassConfiguration.ITEMS_MATERIAL;
             final var builder = buffers.get(material);
             if (builder.getEncoder() instanceof ContextAwareChunkVertexEncoder iris) iris.setContext(blockRenderContext);
             builder.getVertexBuffer(QuadUtil.findNormalFace(normal)).push(vertices, material);

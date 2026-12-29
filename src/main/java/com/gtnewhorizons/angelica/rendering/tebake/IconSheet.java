@@ -22,10 +22,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A texture of finished item pictures, one tile per different item: all of the item's layers already tinted and laid
- * over each other. The chunk mesh can only draw a pixel or not draw it, while the soft highlights GregTech lays over
+ * A texture of finished item pictures, one tile per different item, or one for each different side of a block: all
+ * layers already tinted and laid over each other. The chunk mesh can only draw a pixel or not draw it, while the soft highlights GregTech lays over
  * its ingots, dusts and plates have to be mixed with the picture below. Mixing them once, here, gives the same pixels
- * the item renderer would. Render thread only.
+ * the item renderer would. It has no smaller copies for far away, as the item renderer uses none: they would fill the
+ * holes in glass and leaves. Render thread only.
  */
 public final class IconSheet {
     private static final int SIZE = 2048;
@@ -59,29 +60,52 @@ public final class IconSheet {
         shelvesEnd = 0;
     }
 
-    /** Puts a flat icon on the sheet. @return the same icon with its place, or a refusal */
+    /** Puts an item's pictures on the sheet. @return the same icon with their places, or a refusal */
     static BakedIcon place(BakedIcon icon) {
         final BakedIcon.Layer[] layers = icon.layers();
         if (layers.length == 0) return icon;
+        final float[] uv = new float[icon.cube() ? layers.length * 4 : 4];
+        if (!icon.cube()) {
+            final String problem = placePicture(layers, uv, 0);
+            return problem == null ? icon.placed(uv) : BakedIcon.refused(problem);
+        }
+        for (int i = 0; i < layers.length; i++) {
+            int same = 0;
+            while (!layers[same].equals(layers[i])) same++;
+            if (same < i) {
+                System.arraycopy(uv, same * 4, uv, i * 4, 4);
+                continue;
+            }
+            final String problem = placePicture(new BakedIcon.Layer[] {layers[i]}, uv, i * 4);
+            if (problem != null) return BakedIcon.refused(problem);
+        }
+        return icon.placed(uv);
+    }
+
+    /** @return what is wrong with it, or null */
+    private static String placePicture(BakedIcon.Layer[] layers, float[] uv, int to) {
         final int[][] pixels = new int[layers.length][];
         final int[] widths = new int[layers.length], tints = new int[layers.length];
         for (int i = 0; i < layers.length; i++) {
             final TextureAtlasSprite sprite = layers[i].sprite();
-            if (sprite.getIconWidth() != sprite.getIconHeight()) return BakedIcon.refused("its picture is not square");
+            if (sprite.getIconWidth() != sprite.getIconHeight()) return "its picture is not square";
             widths[i] = sprite.getIconWidth();
             tints[i] = layers[i].rgb();
             pixels[i] = read(sprite, layers[i].itemsAtlas());
         }
         int size = 0;
         for (int w : widths) size = Math.max(size, w);
-        for (int w : widths) if (size % w != 0) return BakedIcon.refused("its pictures do not fit on each other");
+        for (int w : widths) if (size % w != 0) return "its pictures do not fit on each other";
         final int[] picture = compose(pixels, widths, tints, size);
-        if (picture == null) return BakedIcon.refused("see-through icon");
+        if (picture == null) return "see-through picture";
         final int[] at = allocate(size + 2);
-        if (at == null) return BakedIcon.refused("no room left for more pictures");
+        if (at == null) return "no room left for more pictures";
         upload(picture, size, at[0], at[1]);
-        final float x = at[0] + 1, y = at[1] + 1;
-        return icon.placed(new float[] {x / SIZE, y / SIZE, (x + size) / SIZE, (y + size) / SIZE});
+        uv[to] = (at[0] + 1f) / SIZE;
+        uv[to + 1] = (at[1] + 1f) / SIZE;
+        uv[to + 2] = (at[0] + 1f + size) / SIZE;
+        uv[to + 3] = (at[1] + 1f + size) / SIZE;
+        return null;
     }
 
     /**

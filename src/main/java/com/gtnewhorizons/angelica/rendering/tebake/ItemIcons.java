@@ -1,6 +1,5 @@
 package com.gtnewhorizons.angelica.rendering.tebake;
 
-import com.gtnewhorizons.angelica.rendering.celeritas.SpriteExtension;
 import net.minecraft.block.Block;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.init.Blocks;
@@ -12,7 +11,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.IIcon;
 import net.minecraftforge.client.IItemRenderer;
 import net.minecraftforge.client.MinecraftForgeClient;
-import org.embeddedt.embeddium.impl.render.chunk.sprite.SpriteTransparencyLevel;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -106,7 +104,7 @@ final class ItemIcons {
     }
 
     private static BakedIcon placeSafely(BakedIcon icon) {
-        if (!icon.bakeable() || icon.cube()) return icon;
+        if (!icon.bakeable()) return icon;
         try {
             return IconSheet.place(icon);
         } catch (RuntimeException | LinkageError e) {
@@ -142,7 +140,7 @@ final class ItemIcons {
             final IIcon icon = multi ? item.getIcon(stack, pass) : stack.getIconIndex();
             if (icon == null) continue;
             if (stack.hasEffect(pass)) return BakedIcon.refused("enchantment glint moves");
-            final String problem = addFlatLayer(layers, icon, atlas == 1, item.getColorFromItemStack(stack, pass));
+            final String problem = addLayer(layers, icon, atlas == 1, item.getColorFromItemStack(stack, pass));
             if (problem != null) return BakedIcon.refused(problem);
         }
         return BakedIcon.flat(layers.toArray(new BakedIcon.Layer[0]));
@@ -170,17 +168,8 @@ final class ItemIcons {
             if (icon == null) return BakedIcon.refused("block without an icon");
             final String problem = addLayer(sides, icon, false, tint);
             if (problem != null) return BakedIcon.refused(problem);
-            // The mesh draws a pixel or leaves it out, so there is no half see-through.
-            if (((SpriteExtension) icon).celeritas$getTransparencyLevel() == SpriteTransparencyLevel.TRANSLUCENT) return BakedIcon.refused("see-through block");
         }
         return BakedIcon.cube(sides.toArray(new BakedIcon.Layer[0]));
-    }
-
-    /** @return what is wrong with it, or null */
-    static String addFlatLayer(List<BakedIcon.Layer> layers, IIcon icon, boolean itemsAtlas, int rgb) {
-        // Its finished picture is made once, so one with frames would stand still.
-        if (icon instanceof TextureAtlasSprite sprite && sprite.hasAnimationMetadata()) return "animated picture";
-        return addLayer(layers, icon, itemsAtlas, rgb);
     }
 
     /**
@@ -190,6 +179,8 @@ final class ItemIcons {
      */
     static String addLayer(List<BakedIcon.Layer> layers, IIcon icon, boolean itemsAtlas, int rgb) {
         if (!(icon instanceof TextureAtlasSprite sprite)) return "its icon is not a plain picture";
+        // Its finished picture is made once, so one with frames would stand still.
+        if (sprite.hasAnimationMetadata()) return "animated picture";
         layers.add(new BakedIcon.Layer(sprite, itemsAtlas, rgb & 0xFFFFFF));
         return null;
     }
