@@ -497,6 +497,32 @@ public class AngelicaConfig {
     public static boolean teBudgetLog;
 
     @Config.Comment({
+        "Skip a tile entity whose render box crosses a 16-block section border when none of the sections it touches can be",
+        "seen. Without this such tile entities are drawn even in rooms the terrain itself knows are hidden. Uses the same",
+        "check entities already get. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean tileEntitySectionCulling;
+
+    @Config.Comment({
+        "Skip tile entities that are completely hidden behind solid blocks, for the classes in tileEntityOcclusionClasses.",
+        "Worked out from this frame's own walls, so nothing appears late. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean tileEntityOcclusion;
+
+    @Config.Comment({
+        "Tile entity classes tileEntityOcclusion may skip, as class=margin. Margin is how many blocks the renderer can draw",
+        "outside the block. Only list a class whose renderer always stays inside that and never draws through walls."
+    })
+    @Config.DefaultStringList({
+        "com.jaquadro.minecraft.storagedrawers.block.tile.TileEntityDrawersStandard=0.25",
+        "com.jaquadro.minecraft.storagedrawers.block.tile.TileEntityDrawersComp=0.25",
+        "mcp.mobius.betterbarrels.common.blocks.TileEntityBarrel=0.25",
+        "logisticspipes.pipes.basic.LogisticsTileGenericPipe=0.5"})
+    public static String[] tileEntityOcclusionClasses;
+
+    @Config.Comment({
         "Lazy render targets: scan the preprocessed shader pack for the colortex buffers it can touch (samplers, images,",
         "DRAWBUFFERS/RENDERTARGETS, clear/mipmap directives, size.buffer, flip and blend settings) and give every other",
         "buffer a 1x1 placeholder of the same format instead of a full-screen texture, skipping its per-frame clear.",

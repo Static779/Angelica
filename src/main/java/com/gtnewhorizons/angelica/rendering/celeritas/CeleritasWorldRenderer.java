@@ -64,6 +64,7 @@ import com.gtnewhorizons.angelica.rendering.TileEntityRenderBoundsRegistry;
 import com.gtnewhorizons.angelica.rendering.culling.GpuCulling;
 import com.gtnewhorizons.angelica.render.WeatherRenderer;
 import com.gtnewhorizons.angelica.rendering.culling.GpuTerrainCuller;
+import com.gtnewhorizons.angelica.rendering.teculling.TeVisibility;
 import com.gtnewhorizons.angelica.rendering.tesr.AngelicaTesrMeshCache;
 import com.gtnewhorizons.angelica.rendering.tesr.GlowReplayExclusions;
 import com.gtnewhorizons.angelica.rendering.tesr.ImmediateDrawOrder;
@@ -413,6 +414,14 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Ang
             GLSMRasterizer.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_LINE);
         }
 
+        if (renderLayer == BlockRenderLayer.SOLID && !renderSectionManager.isInShadowPass()) {
+            if (TeBudgetLog.active) TeBudgetLog.phaseBegin(TeBudgetLog.PH_WALLS);
+            // y is at the eye, but the model view that tile entities use starts at the feet; see createChunkRenderMatrices.
+            final Entity view = mc.renderViewEntity;
+            TeVisibility.beginWalls(renderSectionManager, x, view != null ? y - view.getEyeHeight() : y, z);
+            if (TeBudgetLog.active) TeBudgetLog.phaseEnd(TeBudgetLog.PH_WALLS);
+        }
+
         final ChunkRenderMatrices matrices = createChunkRenderMatrices();
         final Collection<TerrainRenderPass> passes = this.renderSectionManager.getRenderPassConfiguration().vanillaRenderStages().get(renderLayer);
         if (passes != null && !passes.isEmpty()) {
@@ -582,6 +591,9 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Ang
                 if (Tracy.ENABLED) Tracy.beginZone(Z_TESR_COLLECT);
                 try {
                     super.renderBlockEntities(teRenderContext);
+                    if (budget) TeBudgetLog.phaseBegin(TeBudgetLog.PH_WALLS);
+                    TeVisibility.removeHidden(frameTEs, renderSectionManager, teCamX, teCamY, teCamZ);
+                    if (budget) TeBudgetLog.phaseEnd(TeBudgetLog.PH_WALLS);
                 } finally {
                     if (Tracy.ENABLED) Tracy.endZone();
                 }
@@ -665,11 +677,12 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Ang
             return collectVisibleBlockEntities(blockEntities);
         }
 
+        final boolean sectionTest = TeVisibility.sectionTestActive();
         int count = 0;
         for (int i = 0; i < blockEntities.size(); i++) {
             final TileEntity te = blockEntities.get(i);
             if (!(te.getDistanceFrom(teCamX, teCamY, teCamZ) < te.getMaxRenderDistanceSquared())) continue;
-            if (isTileEntityVisible(te)) {
+            if (isTileEntityVisible(te) && (!sectionTest || TeVisibility.inVisibleSection(this, te))) {
                 frameTEs.add(te);
                 count++;
             }

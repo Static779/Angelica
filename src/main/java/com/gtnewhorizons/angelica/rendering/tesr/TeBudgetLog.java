@@ -9,6 +9,7 @@ import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.mixins.interfaces.ITileEntityBoundingBoxCache;
 import com.gtnewhorizons.angelica.rendering.TileEntityRenderBoundsRegistry;
 import com.gtnewhorizons.angelica.proxy.ClientProxy;
+import com.gtnewhorizons.angelica.rendering.teculling.TeVisibility;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.coderbot.iris.Iris;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
@@ -55,11 +56,11 @@ public final class TeBudgetLog {
     private static final String[] PASS_NAMES = {"main pass 0", "main pass 1", "shadow pass", "glow replay"};
 
     /** Phases timed on CPU and GPU. FLUSH_0 is the batched-draw flush at the end of main pass 0, nested inside it. */
-    public static final int PH_MAIN_0 = 0, PH_MAIN_1 = 1, PH_SHADOW = 2, PH_GLOW = 3, PH_FLUSH_0 = 4, PH_COLLECT_0 = 5;
-    private static final int PHASES = 6;
+    public static final int PH_MAIN_0 = 0, PH_MAIN_1 = 1, PH_SHADOW = 2, PH_GLOW = 3, PH_FLUSH_0 = 4, PH_COLLECT_0 = 5, PH_WALLS = 6;
+    private static final int PHASES = 7;
     private static final String[] PHASE_NAMES = {"main pass 0 (all)", "main pass 1", "shadow TEs", "glow replay",
-        "  batched flush (pass 0)", "  collect + sort (pass 0)"};
-    private static final boolean[] PHASE_GPU = {true, true, true, true, true, false};
+        "  batched flush (pass 0)", "  collect + sort (pass 0)", "  wall test (render thread)"};
+    private static final boolean[] PHASE_GPU = {true, true, true, true, true, false, false};
 
     private static final long MAX_BYTES = 16L * 1024 * 1024;
     private static final long WINDOW_NANOS = 1_000_000_000L;
@@ -96,6 +97,9 @@ public final class TeBudgetLog {
     private static int frames;
     private static int sampleGlobal, sampleVisible;
     private static int probed, probeOffset, probeSeen;
+    private static long solids, solidNanos;
+    private static int wallTestsSkipped;
+    private static String wallTestSkipReason;
     private static boolean wasActive, headerWritten;
 
     private static long written;
@@ -113,6 +117,9 @@ public final class TeBudgetLog {
         final long[] empty = new long[PASSES];
         final long[] cpu = new long[PASSES];
         long draws, stateCalls;
+        /** Wall test outcomes, indexed by the TeVisibility constants, and section test hits (drawn anyway, skipped). */
+        final long[] walls = new long[4];
+        long hiddenSectionDrawn, hiddenSectionSkipped;
         int globalCount, visibleCount;
         int probed, infiniteClassFiniteBox, staticClassInfiniteBox, staleBox;
 
@@ -123,6 +130,10 @@ public final class TeBudgetLog {
             this.renderer = r != null ? r.getClass().getSimpleName() : "-";
             this.mod = modOf(c);
             this.bounds = ((ITileEntityBoundingBoxCache) te).angelica$boundsClass();
+        }
+
+        long hidden() {
+            return hiddenSectionDrawn + hiddenSectionSkipped + walls[TeVisibility.HIDDEN_DRAWN] + walls[TeVisibility.HIDDEN_SKIPPED];
         }
 
         long totalCpu() {
@@ -178,6 +189,9 @@ public final class TeBudgetLog {
         }
         frames = 0;
         frameNanos = 0;
+        solids = 0;
+        solidNanos = 0;
+        wallTestsSkipped = 0;
         sampleGlobal = 0;
         sampleVisible = 0;
         probed = 0;
@@ -224,6 +238,30 @@ public final class TeBudgetLog {
             classes.put(c, s);
         }
         return s;
+    }
+
+    /** Counts a tile entity on the global list that no visible section contains. */
+    public static void hiddenSection(TileEntity te, boolean skipped) {
+        final ClassStats s = stats(te);
+        if (skipped) s.hiddenSectionSkipped++;
+        else s.hiddenSectionDrawn++;
+    }
+
+    /** Counts one outcome of the wall test, a TeVisibility constant. */
+    public static void wallTest(TileEntity te, int outcome) {
+        stats(te).walls[outcome]++;
+    }
+
+    /** Counts the solid boxes a frame's wall test used and the worker time to draw them. */
+    public static void solidsDrawn(int count, long nanos) {
+        solids += count;
+        solidNanos += nanos;
+    }
+
+    /** Counts a frame on which the wall test could not run. */
+    public static void wallTestSkipped(String reason) {
+        wallTestsSkipped++;
+        wallTestSkipReason = reason;
     }
 
     public static void phaseBegin(int phase) {
@@ -354,6 +392,9 @@ public final class TeBudgetLog {
         write("the renderer, draws and state = GL draw calls and GL state calls issued inside the dispatch, global and");
         write("visible = instances on the never-culled global list and on visible sections (counted on one frame, before");
         write("frustum and distance culling). Box probe: cached render box checked against a fresh one.");
+        write("Culling table, per frame: hidden area = in no section that can be seen, behind walls = render box fully");
+        write("behind solid blocks. 'drawn' ones were only counted, 'skipped' ones were culled. Counts for a class without");
+        write("a wall culling entry trust the box its mod reports, which can be too small, so read them as an upper limit.");
     }
 
     private static void report(long windowNanos) {
@@ -397,6 +438,19 @@ public final class TeBudgetLog {
             lines.add(String.format("  %7.3f  %-22s  %-22s %6.0f %6.0f  %-8s %6d %7d  %s  %s (%s)",
                 s.totalCpu() / f / 1e6, quad(s.dispatches, f), quad(s.empty, f), s.draws / f, s.stateCalls / f,
                 boundsName(s.bounds), s.globalCount, s.visibleCount, s.mod, s.name, s.renderer));
+        }
+
+        lines.add(String.format("culling: hidden area %s, walls %s, %.0f solid boxes/frame, %.3f ms/frame on the wall worker",
+            AngelicaConfig.tileEntitySectionCulling ? "ON" : "off (counting)",
+            AngelicaConfig.tileEntityOcclusion ? "ON" : "off (counting)", solids / f, solidNanos / 1e6 / f));
+        if (wallTestsSkipped > 0) lines.add("  wall test did not run on " + wallTestsSkipped + " of " + frames + " frames: " + wallTestSkipReason);
+        lines.add("   hidden area drawn/skipped   behind walls drawn/skipped   seen  no box  class");
+        sorted.sort((a, b) -> Long.compare(b.hidden(), a.hidden()));
+        for (int i = 0; i < Math.min(TOP_CLASSES, sorted.size()) && sorted.get(i).hidden() > 0; i++) {
+            final ClassStats s = sorted.get(i);
+            lines.add(String.format("  %12.0f %13.0f  %13.0f %13.0f  %6.0f  %6.0f  %s", s.hiddenSectionDrawn / f, s.hiddenSectionSkipped / f,
+                s.walls[TeVisibility.HIDDEN_DRAWN] / f, s.walls[TeVisibility.HIDDEN_SKIPPED] / f,
+                s.walls[TeVisibility.SEEN] / f, s.walls[TeVisibility.NO_BOX] / f, s.name));
         }
 
         final Map<String, long[]> mods = new TreeMap<>();

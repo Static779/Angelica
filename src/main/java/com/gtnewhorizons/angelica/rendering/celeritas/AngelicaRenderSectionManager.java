@@ -16,6 +16,7 @@ import com.gtnewhorizons.angelica.rendering.celeritas.threading.ChunkTaskProvide
 import com.gtnewhorizons.angelica.rendering.celeritas.threading.ChunkTaskRegistry;
 import com.gtnewhorizons.angelica.rendering.celeritas.world.WorldSlice;
 import com.gtnewhorizons.angelica.rendering.celeritas.world.cloned.ClonedChunkSectionCache;
+import com.gtnewhorizons.angelica.rendering.teculling.SectionOccluders;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.multiplayer.WorldClient;
@@ -40,6 +41,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.locks.LockSupport;
@@ -157,10 +159,51 @@ public class AngelicaRenderSectionManager extends RenderSectionManager {
     @Override
     protected boolean updateSectionInfo(RenderSection render, @Nullable BuiltRenderSectionData info) {
         if (info instanceof AngelicaBuiltRenderSectionData data) data.applySectionBuilt();
+        final BuiltRenderSectionData before = render.getBuiltContext();
+        final short[] wallsBefore = solidRows(before), walls = solidRows(info);
+        final int[] boxesBefore = before instanceof AngelicaBuiltRenderSectionData data ? data.solidBoxes : null;
         final boolean changed = super.updateSectionInfo(render, info);
+        // Unchanged means the section kept its old data object, which does not compare the solid cells.
+        if (render.getBuiltContext() instanceof AngelicaBuiltRenderSectionData now) {
+            now.solidRows = walls;
+            // Boxes being made will be given to the old object.
+            now.solidBoxes = boxesBefore == SectionOccluders.PENDING ? null : boxesBefore;
+        }
+        forgetWallBoxes(render, wallsBefore, walls);
         // Every full rebuild (and empty/unload) can change what the section casts, even when its info compares equal.
         ShadowTerrainInvalidation.onSectionRebuilt(render.getChunkX(), render.getChunkY(), render.getChunkZ());
         return changed;
+    }
+
+    private static short @Nullable [] solidRows(@Nullable BuiltRenderSectionData info) {
+        return info instanceof AngelicaBuiltRenderSectionData data ? data.solidRows : null;
+    }
+
+    /** Wall boxes reach one block into the neighbours, so a change at a border outdates the boxes next door as well. */
+    private void forgetWallBoxes(RenderSection section, short @Nullable [] before, short @Nullable [] now) {
+        if (Arrays.equals(before, now)) return;
+        for (int i = 0; i < 27; i++) {
+            final int dx = i % 3 - 1, dy = i / 3 % 3 - 1, dz = i / 9 - 1;
+            if (SectionOccluders.sameTouching(dx, dy, dz, before, now)) continue;
+            final RenderSection near = neighbour(section, dx, dy, dz);
+            if (near != null && near.getBuiltContext() instanceof AngelicaBuiltRenderSectionData data) data.solidBoxes = null;
+        }
+    }
+
+    private @Nullable RenderSection neighbour(RenderSection section, int dx, int dy, int dz) {
+        return ((RenderSectionManagerAccessor) this).angelica$getRenderSection(section.getChunkX() + dx, section.getChunkY() + dy, section.getChunkZ() + dz);
+    }
+
+    /**
+     * The solid cells of a section and its neighbours in {@link SectionOccluders#loadAll} order, all as uploaded right now,
+     * so they match the walls on screen even while a change has reached only one side of a section border. The arrays
+     * are never written again, so any thread may read them.
+     */
+    public void getSolidRows(RenderSection section, short[][] out) {
+        for (int i = 0; i < 27; i++) {
+            final RenderSection near = neighbour(section, i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1);
+            out[i] = near != null ? solidRows(near.getBuiltContext()) : null;
+        }
     }
 
     @Override
