@@ -4,8 +4,14 @@ import com.gtnewhorizons.angelica.config.AngelicaConfig;
 import com.gtnewhorizons.angelica.glsm.GLSMBlend;
 import com.gtnewhorizons.angelica.glsm.GLSMDepthStencilAlpha;
 import com.gtnewhorizons.angelica.glsm.states.ColorMask;
+import com.gtnewhorizons.angelica.glsm.GLSMQueries;
+import net.coderbot.iris.pipeline.transform.TerrainPrepassInjector;
+import net.coderbot.iris.uniforms.SystemTimeUniforms;
 import net.minecraft.launchwrapper.Launch;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL33;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -14,7 +20,10 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Terrain depth prepass for shader packs that opt in with a {@code uniform int nhTerrainPrepass}.
@@ -34,8 +43,10 @@ import java.util.Date;
  * face. Both draws compute the same alpha, so the test keeps or drops the same pixels in each; and with depth writes
  * off the discard does not stop the GPU from testing depth before shading.
  *
- * <p>Switched live by {@link AngelicaConfig#terrainDepthPrepass}. State changes and a ten-second summary go to
- * logs/angelica-terrain-prepass.log, never to the main game log.
+ * <p>Two live switches: {@link AngelicaConfig#terrainDepthPrepass} for packs that declare the uniform, and
+ * {@link AngelicaConfig#terrainDepthPrepassAuto} for every pack, where {@link TerrainPrepassInjector} adds the cheap path.
+ * State changes and a ten-second summary with the measured GPU time go to logs/angelica-terrain-prepass.log, never to
+ * the main game log. After a switch-off the timing goes on, so the same spot can be compared both ways.
  */
 public final class TerrainDepthPrepass {
 
@@ -92,41 +103,117 @@ public final class TerrainDepthPrepass {
         GLSMDepthStencilAlpha.glDepthMask(savedDepthMask);
     }
 
+    static final String TOGGLE_OFF = "toggle off";
+
+    private static boolean usedThisSession;
+
+    static boolean isWanted() {
+        return AngelicaConfig.terrainDepthPrepass || AngelicaConfig.terrainDepthPrepassAuto;
+    }
+
+    /** True once either switch has been on; until then terrain takes the untouched path. */
+    static boolean isWatching() {
+        if (!usedThisSession && isWanted()) usedThisSession = true;
+        return usedThisSession;
+    }
+
+    // ---- GPU time of each step ----
+
+    /** Timestamps, not GL_TIME_ELAPSED: those can't nest, and NH Upscale times the same draws. */
+    private record Span(int phase, int startQuery, int endQuery) {}
+
+    private static final int MAX_PENDING_SPANS = 64;
+    private static final ArrayDeque<Span> pendingSpans = new ArrayDeque<>();
+    private static final ArrayDeque<Integer> freeQueries = new ArrayDeque<>();
+    private static final long[] phaseNanos = new long[3];
+    private static @Nullable Span openSpan;
+    private static int timedFrames;
+    private static int lastTimedFrame = -1;
+
+    private static int query() {
+        final Integer free = freeQueries.poll();
+        return free != null ? free : GLSMQueries.glGenQueries();
+    }
+
+    static void beginTimer() {
+        collectTimers();
+        openSpan = null;
+        if (pendingSpans.size() >= MAX_PENDING_SPANS) return;
+        final int frame = SystemTimeUniforms.COUNTER.getAsInt();
+        if (frame != lastTimedFrame) {
+            lastTimedFrame = frame;
+            timedFrames++;
+        }
+        openSpan = new Span(phase, query(), query());
+        GLSMQueries.glQueryCounter(openSpan.startQuery, GL33.GL_TIMESTAMP);
+    }
+
+    static void endTimer() {
+        if (openSpan == null) return;
+        GLSMQueries.glQueryCounter(openSpan.endQuery, GL33.GL_TIMESTAMP);
+        pendingSpans.add(openSpan);
+        openSpan = null;
+    }
+
+    private static void collectTimers() {
+        Span span;
+        while ((span = pendingSpans.peek()) != null && GLSMQueries.glGetQueryObjecti(span.endQuery, GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
+            pendingSpans.poll();
+            phaseNanos[span.phase] += GLSMQueries.glGetQueryObjectui64(span.endQuery, GL15.GL_QUERY_RESULT)
+                - GLSMQueries.glGetQueryObjectui64(span.startQuery, GL15.GL_QUERY_RESULT);
+            freeQueries.add(span.startQuery);
+            freeQueries.add(span.endQuery);
+        }
+    }
+
+    private static String timing() {
+        if (timedFrames == 0) return "";
+        final double frames = timedFrames * 1e6;
+        final double plain = phaseNanos[OFF] / frames, depth = phaseNanos[DEPTH_ONLY] / frames, color = phaseNanos[COLOR] / frames;
+        return String.format("; GPU per frame: depth step %.2f ms, lighting %.2f ms, drawn normally %.2f ms, total %.2f ms (%d frames)",
+            depth, color, plain, depth + color + plain, timedFrames);
+    }
+
     // ---- dedicated log ----
 
     private static final long SUMMARY_NANOS = 10_000_000_000L;
     private static final long MAX_BYTES = 4L * 1024 * 1024;
 
-    private static String lastState;
+    private static final Map<String, String> lastStates = new HashMap<>();
     private static int prepassDraws, plainDraws;
     private static long windowStart = System.nanoTime();
     private static long written;
     private static boolean capped, failed;
     private static BufferedWriter out;
 
-    /**
-     * Called once per opaque terrain layer in the main (non-shadow) view.
-     *
-     * @param ran whether the layer was drawn with the prepass
-     * @param why short reason when it was not
-     */
-    static void record(String layer, boolean ran, String why) {
-        final boolean wanted = AngelicaConfig.terrainDepthPrepass;
-        final String state = !wanted ? "OFF (toggle off)" : ran ? "ON" : "OFF (" + why + ")";
-        if (!state.equals(lastState)) {
-            // Stay silent until the toggle has been on at least once.
-            if (wanted || lastState != null) write("Terrain depth prepass " + state + " [first seen on layer " + layer + "]");
-            lastState = wanted || lastState != null ? state : null;
-        }
-        if (!wanted) return;
-        if (ran) prepassDraws++;
-        else plainDraws++;
+    /** Called when a pack's program has been extended, or refused with a reason. */
+    public static void logBuilt(String layer, @Nullable String refusal) {
+        write("Shader pack " + layer + ": " + (refusal == null ? "depth-only step added" : "drawn normally, " + refusal));
+    }
 
+    /**
+     * Called once per opaque terrain layer in the main (non-shadow) view, once a switch has been on.
+     *
+     * @param why short reason when the layer is drawn without the prepass, null when it is drawn with it
+     */
+    static void record(String layer, @Nullable String why) {
+        final String state = why == null ? "ON" : "OFF (" + why + ")";
+        if (!state.equals(lastStates.put(layer, state))) {
+            flushWindow(); // so no summary mixes two states
+            write("Terrain depth prepass " + state + " [layer " + layer + "]");
+        }
+        if (why == null) prepassDraws++;
+        else plainDraws++;
+        if (System.nanoTime() - windowStart >= SUMMARY_NANOS) flushWindow();
+    }
+
+    private static void flushWindow() {
         final long now = System.nanoTime();
-        if (now - windowStart < SUMMARY_NANOS) return;
-        write(String.format("%.0fs: layers drawn with prepass=%d, without=%d", (now - windowStart) / 1e9,
-            prepassDraws, plainDraws));
-        prepassDraws = plainDraws = 0;
+        if (prepassDraws + plainDraws > 0 && timedFrames > 1) {
+            write(String.format("%.0fs: layers drawn with prepass=%d, without=%d%s", (now - windowStart) / 1e9, prepassDraws, plainDraws, timing()));
+        }
+        prepassDraws = plainDraws = timedFrames = 0;
+        java.util.Arrays.fill(phaseNanos, 0L);
         windowStart = now;
     }
 

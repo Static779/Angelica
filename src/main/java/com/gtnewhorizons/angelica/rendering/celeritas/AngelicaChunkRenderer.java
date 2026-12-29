@@ -24,9 +24,11 @@ import net.coderbot.iris.Iris;
 import net.coderbot.iris.celeritas.IrisCeleritasChunkShaderInterface;
 import net.coderbot.iris.gl.program.ComputeProgram;
 import net.coderbot.iris.pipeline.DeferredWorldRenderingPipeline;
+import net.coderbot.iris.pipeline.WorldRenderingPhase;
 import net.coderbot.iris.pipeline.WorldRenderingPipeline;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shadows.ShadowRenderingState;
+import net.coderbot.iris.uniforms.SystemTimeUniforms;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.DirectMultiDrawBatch;
 import org.embeddedt.embeddium.impl.gl.device.MultiDrawBatch;
@@ -157,8 +159,10 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
 
             // Check if Iris shaders are active and we have an override
             if (provider != null && provider.isShadersEnabled()) {
-                final GlProgram<ChunkShaderInterface> override = provider.getShaderOverride(pass);
-                if (override != null) {
+                final GlProgram<ChunkShaderInterface> packProgram = provider.getShaderOverride(pass);
+                if (packProgram != null) {
+                    final GlProgram<ChunkShaderInterface> override = TerrainDepthPrepass.phase() == TerrainDepthPrepass.OFF
+                        ? packProgram : depthPrepassProgram(provider, pass, packProgram);
                     pass.startDrawing();
                     this.irisProgram = override;
                     this.activeProgram = override;
@@ -304,12 +308,8 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
 
         try {
             voxelizeShadowTerrain(matrices, renderLists, renderPass, occlusionCamera, camera);
-            if (useDepthPrepass(renderLists, renderPass)) {
-                // Same program, same vertices, drawn twice: depth first, then colour only where depth matches.
-                TerrainDepthPrepass.setPhase(TerrainDepthPrepass.DEPTH_ONLY);
-                super.render(matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
-                TerrainDepthPrepass.setPhase(TerrainDepthPrepass.COLOR);
-                super.render(matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
+            if (isOpaqueMainViewLayer(renderLists, renderPass) && TerrainDepthPrepass.isWatching()) {
+                renderOpaqueLayer(matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
             } else {
                 super.render(matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
             }
@@ -325,35 +325,102 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
         }
     }
 
-    /**
-     * Whether this layer is drawn depth-first. Needs the live toggle, an opaque layer in the main view, a shader
-     * pack whose terrain program declares the prepass uniform, and the CPU draw path (the compute culler builds
-     * its draw list once per pass, so it is left alone).
-     */
-    private boolean useDepthPrepass(ChunkRenderListIterable renderLists, TerrainRenderPass renderPass) {
-        if (renderPass != AngelicaRenderPassConfiguration.SOLID_PASS
-            && renderPass != AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS) return false;
-        if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) return false;
-        if (!renderLists.hasPass(renderPass)) return false;
-        if (!AngelicaConfig.terrainDepthPrepass) {
-            TerrainDepthPrepass.record(renderPass.name(), false, "toggle off");
-            return false;
-        }
-        final String why = depthPrepassBlocker(renderPass);
-        TerrainDepthPrepass.record(renderPass.name(), why == null, why);
-        return why == null;
+    private static boolean isOpaqueMainViewLayer(ChunkRenderListIterable renderLists, TerrainRenderPass renderPass) {
+        return (renderPass == AngelicaRenderPassConfiguration.SOLID_PASS || renderPass == AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS)
+            && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()
+            && renderLists.hasPass(renderPass);
     }
 
+    /** The cutout layer's depth, drawn together with the solid layer's. Its colour draw has to use the same camera. */
+    private record DepthDrawnAhead(int frame, ChunkRenderMatrices matrices, ChunkRenderListIterable renderLists, CameraTransform occlusionCamera, CameraTransform camera) {}
+
+    private @Nullable DepthDrawnAhead cutoutDepth;
+
+    /**
+     * Draws a solid or cutout layer of the main view, depth-first when it can be. Both draws use the same program and
+     * the same vertices, so the second one can ask for exactly the depth the first one stored.
+     *
+     * <p>With the automatic prepass, the depth of both layers goes first when both layers allow it. Then solid blocks
+     * behind leaves and grass aren't lit either.
+     */
+    private void renderOpaqueLayer(ChunkRenderMatrices matrices, CommandList commandList, ChunkRenderListIterable renderLists,
+                                   TerrainRenderPass renderPass, CameraTransform occlusionCamera, CameraTransform camera) {
+        final int frame = SystemTimeUniforms.COUNTER.getAsInt();
+        final DepthDrawnAhead ahead = cutoutDepth;
+        cutoutDepth = null;
+        if (ahead != null && ahead.frame == frame && ahead.renderLists == renderLists && renderPass == AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS) {
+            TerrainDepthPrepass.record(renderPass.name(), null);
+            drawPhase(TerrainDepthPrepass.COLOR, ahead.matrices, commandList, renderLists, renderPass, ahead.occlusionCamera, ahead.camera);
+            return;
+        }
+
+        final String why = depthPrepassBlocker(renderPass);
+        TerrainDepthPrepass.record(renderPass.name(), why);
+        if (why != null) {
+            drawPhase(TerrainDepthPrepass.OFF, matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
+            return;
+        }
+
+        drawPhase(TerrainDepthPrepass.DEPTH_ONLY, matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
+
+        final TerrainRenderPass cutout = AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS;
+        if (AngelicaConfig.terrainDepthPrepassAuto && renderPass == AngelicaRenderPassConfiguration.SOLID_PASS
+            && renderLists.hasPass(cutout) && depthPrepassBlocker(cutout) == null) {
+            // Packs can read the render stage, and NH Upscale picks its shading rate by it, so each draw gets its own.
+            setTerrainPhase(WorldRenderingPhase.TERRAIN_CUTOUT_MIPPED);
+            drawPhase(TerrainDepthPrepass.DEPTH_ONLY, matrices, commandList, renderLists, cutout, occlusionCamera, camera);
+            setTerrainPhase(WorldRenderingPhase.TERRAIN_SOLID);
+            cutoutDepth = new DepthDrawnAhead(frame, matrices, renderLists, occlusionCamera, camera);
+        }
+
+        drawPhase(TerrainDepthPrepass.COLOR, matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
+    }
+
+    private void drawPhase(int phase, ChunkRenderMatrices matrices, CommandList commandList, ChunkRenderListIterable renderLists,
+                           TerrainRenderPass renderPass, CameraTransform occlusionCamera, CameraTransform camera) {
+        TerrainDepthPrepass.setPhase(phase);
+        TerrainDepthPrepass.beginTimer();
+        super.render(matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
+        TerrainDepthPrepass.endTimer();
+    }
+
+    private static void setTerrainPhase(WorldRenderingPhase phase) {
+        final WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
+        if (pipeline != null) pipeline.setPhase(phase);
+    }
+
+    /** The program for a prepass draw: the pack's own when it supports the prepass by hand, else the one Angelica extended. */
+    private static GlProgram<ChunkShaderInterface> depthPrepassProgram(IrisShaderProvider provider, TerrainRenderPass pass, GlProgram<ChunkShaderInterface> packProgram) {
+        if (supportsDepthPrepass(packProgram)) return packProgram;
+        final GlProgram<ChunkShaderInterface> extended = provider.getDepthPrepassOverride(pass);
+        if (extended == null) throw new IllegalStateException("Depth prepass phase set for a layer that has no prepass program: " + pass.name());
+        return extended;
+    }
+
+    private static boolean supportsDepthPrepass(GlProgram<ChunkShaderInterface> program) {
+        return program.getInterface() instanceof IrisCeleritasChunkShaderInterface iris && iris.supportsDepthPrepass();
+    }
+
+    /**
+     * Why this layer can't be drawn depth-first right now, or null when it can. The compute culler builds its draw list
+     * once per pass, so layers it draws are left alone.
+     */
     private @Nullable String depthPrepassBlocker(TerrainRenderPass renderPass) {
+        if (!TerrainDepthPrepass.isWanted()) return TerrainDepthPrepass.TOGGLE_OFF;
         final IrisShaderProvider provider = IrisShaderProviderHolder.getProvider();
         if (provider == null || !provider.isShadersEnabled()) return "no shader pack active";
-        final GlProgram<ChunkShaderInterface> override = provider.getShaderOverride(renderPass);
-        if (override == null) return "shader pack has no terrain program for this layer";
-        if (!(override.getInterface() instanceof IrisCeleritasChunkShaderInterface iris) || !iris.supportsDepthPrepass()) {
-            return "shader pack does not declare uniform int " + TerrainDepthPrepass.UNIFORM
-                + " (turn its Terrain Depth Prepass Support option on)";
-        }
+        final GlProgram<ChunkShaderInterface> packProgram = provider.getShaderOverride(renderPass);
+        if (packProgram == null) return "shader pack has no terrain program for this layer";
         if (culler != null && culler.isComputeActiveThisPass()) return "GPU compute culling is drawing this layer";
+        if (supportsDepthPrepass(packProgram)) return null;
+
+        if (!AngelicaConfig.terrainDepthPrepassAuto) {
+            return "shader pack does not declare uniform int " + TerrainDepthPrepass.UNIFORM
+                + " (turn its Terrain Depth Prepass Support option on, or use Terrain Depth Prepass (Any Pack))";
+        }
+        final GlProgram<ChunkShaderInterface> extended = provider.getDepthPrepassOverride(renderPass);
+        if (extended == null) return provider.getDepthPrepassRefusal(renderPass);
+        if (extended.getInterface() instanceof IrisCeleritasChunkShaderInterface iris && iris.blendsTerrain()) return "terrain is drawn with blending on";
         return null;
     }
 

@@ -46,6 +46,20 @@ public class IrisCeleritasShaderProvider implements IrisShaderProvider {
     }
 
     @Override
+    @Nullable
+    public GlProgram<ChunkShaderInterface> getDepthPrepassOverride(TerrainRenderPass pass) {
+        if (!isShadersEnabled() || renderPassConfiguration == null) return null;
+        return overrides.getDepthPrepass(pass, renderPassConfiguration).program();
+    }
+
+    @Override
+    @Nullable
+    public String getDepthPrepassRefusal(TerrainRenderPass pass) {
+        if (!isShadersEnabled() || renderPassConfiguration == null) return "no shader pack active";
+        return overrides.getDepthPrepass(pass, renderPassConfiguration).refusal();
+    }
+
+    @Override
     public ChunkVertexType getVertexType(ChunkVertexType defaultType) {
         if (isShadersEnabled() && BlockRenderingSettings.INSTANCE.shouldUseExtendedVertexFormat()) {
             return TerrainVertexFormats.forShaders();
