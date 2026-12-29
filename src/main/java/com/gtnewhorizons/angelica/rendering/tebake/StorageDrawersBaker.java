@@ -4,6 +4,7 @@ import com.gtnewhorizons.angelica.AngelicaMod;
 import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -19,8 +20,8 @@ public final class StorageDrawersBaker {
     private static boolean ready, failed;
     private static Class<?> drawersBlock;
     private static MethodHandle count, enabled, drawer, direction, rotation, shrouded, sealed, quantified, statusLevel;
-    private static MethodHandle prototype, extendedData, storedStackSize, remainingCapacity;
-    private static MethodHandle halfDepth, trimDepth, labelHandlers, fancy;
+    private static MethodHandle prototype, extendedData, storedStackSize, remainingCapacity, storedCount, maxCapacity;
+    private static MethodHandle halfDepth, trimDepth, barSteps, labelHandlers, fancy;
 
     private StorageDrawersBaker() {}
 
@@ -43,14 +44,22 @@ public final class StorageDrawersBaker {
             extendedData = lookup.unreflect(slot.getMethod("getExtendedData", String.class));
             storedStackSize = lookup.unreflect(slot.getMethod("getStoredItemStackSize"));
             remainingCapacity = lookup.unreflect(slot.getMethod("getRemainingCapacity"));
+            storedCount = lookup.unreflect(slot.getMethod("getStoredItemCount"));
+            maxCapacity = lookup.unreflect(slot.getMethod("getMaxCapacity"));
             drawersBlock = Class.forName(PKG + "block.BlockDrawers");
             halfDepth = lookup.unreflectGetter(drawersBlock.getField("halfDepth"));
+            barSteps = lookup.unreflect(drawersBlock.getMethod("getIndSteps"));
             trimDepth = lookup.unreflect(drawersBlock.getMethod("getTrimDepth"));
             final Class<?> mod = Class.forName(PKG + "StorageDrawers");
             final Object registry = mod.getField("renderRegistry").get(null);
             labelHandlers = lookup.unreflect(registry.getClass().getMethod("getRenderHandlers")).bindTo(registry);
             final Object config = mod.getField("config").get(null);
             fancy = lookup.unreflect(config.getClass().getMethod("isFancyItemRenderEnabled")).bindTo(config);
+            // The mixins that leave out what is baked only attach to methods that look exactly like this.
+            final Class<?> renderer = Class.forName(PKG + "client.renderer.TileEntityDrawersRenderer");
+            renderer.getDeclaredMethod("renderFastItem", ItemStack.class, tile, int.class, ForgeDirection.class, float.class, float.class);
+            renderer.getDeclaredMethod("drawDrawerTexts", tile, int.class, ForgeDirection.class, float.class, float.class);
+            tile.getDeclaredMethod("clientUpdateCount", int.class, int.class);
             ready = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             failed = true;
@@ -84,7 +93,7 @@ public final class StorageDrawersBaker {
         if (!load() || te.getWorldObj() == null) return BakeSnapshot.nothing();
         try {
             if (fancyIcons() || unknownLabels()) return BakeSnapshot.nothing();
-            // Not te.getBlockType(): that caches, and this can run while the block is being swapped.
+            // The world's block, not the one the tile entity remembers: this can run while it is being swapped.
             final Block block = te.getWorldObj().getBlock(te.xCoord, te.yCoord, te.zCoord);
             if (!drawersBlock.isInstance(block)) return BakeSnapshot.nothing();
             if ((boolean) shrouded.invoke(te) || (boolean) sealed.invoke(te)) return new BakeSnapshot(BakedQuads.EMPTY, 0, true, TeBaking.epoch());
@@ -122,27 +131,50 @@ public final class StorageDrawersBaker {
     }
 
     /**
-     * What the drawer block's own model shows of the amounts inside a compacting drawer: which slots hold something
-     * and which are full. Compacting drawers rebuild their chunk section on every single item in or out; this tells
-     * whether that rebuild could change a pixel.
-     *
-     * @return -1 when a fill bar is shown, so that any change can
+     * What the drawer block's own model shows of the amounts inside: for a compacting drawer which slots hold something
+     * and how far its front is filled, for others the lamp or bar that a status upgrade adds. Drawers ask for a new
+     * mesh on every single item in or out; this tells whether it could look different. The bar counts in the steps the
+     * block's own settings give it, a fourteenth of its width, so it can trail the amount by less than that.
      */
-    public static int visibleFill(TileEntity te) {
-        if (!load()) return -1;
+    public static long visibleFill(TileEntity te) {
+        if (!load()) return UNKNOWN_FILL;
         try {
-            if ((int) statusLevel.invoke(te) >= 2) return -1;
-            int out = 0;
-            for (int i = 0, n = (int) count.invoke(te); i < n; i++) {
-                final Object slot = drawer.invoke(te, i);
-                if (slot == null) continue;
-                if ((boolean) enabled.invoke(te, i) && (int) storedStackSize.invoke(slot) > 0) out |= 1 << i;
-                if ((int) remainingCapacity.invoke(slot) == 0) out |= 16 << i;
+            final int level = (int) statusLevel.invoke(te), slots = (int) count.invoke(te);
+            long out = 1;
+            if (slots == 3) {
+                for (int i = 1; i < 3; i++) out = out << 1 | ((boolean) enabled.invoke(te, i) && (int) storedStackSize.invoke(drawer.invoke(te, i)) > 0 ? 1 : 0);
+                return level == 0 ? out : out << 3 | compactingFront(drawer.invoke(te, 0), level);
             }
+            if (level == 0) return out;
+            final Block block = te.getWorldObj().getBlock(te.xCoord, te.yCoord, te.zCoord);
+            if (!drawersBlock.isInstance(block)) return UNKNOWN_FILL;
+            final int steps = Math.min((int) barSteps.invoke(block), 1000);
+            for (int i = 0; i < slots; i++) out = out << 11 | bar(drawer.invoke(te, i), level, steps > 0 ? steps : 1000);
             return out;
         } catch (Throwable t) {
             TeBaking.warnOnce("Storage Drawers", t);
-            return -1;
+            return UNKNOWN_FILL;
         }
+    }
+
+    /** Differs from every known fill, and callers treat it as visible. */
+    public static final long UNKNOWN_FILL = 0;
+
+    /** BlockCompDrawers.getIcon: one of seven pictures. */
+    private static int compactingFront(Object slot, int level) throws Throwable {
+        final int most = (int) maxCapacity.invoke(slot);
+        if (most <= 0) return 0;
+        if (level == 1) return (int) remainingCapacity.invoke(slot) == 0 ? 6 : 0;
+        return Math.max(0, Math.min(6, (int) ((float) (int) storedCount.invoke(slot) / most * 6.99)));
+    }
+
+    /** DrawersRenderer.renderIndicator, at most 1001. */
+    private static int bar(Object slot, int level, int steps) throws Throwable {
+        if (slot == null) return 0;
+        final int most = (int) maxCapacity.invoke(slot);
+        if (most <= 0) return 0;
+        if (level == 1) return (int) remainingCapacity.invoke(slot) == 0 ? 1 : 0;
+        final int held = (int) storedCount.invoke(slot);
+        return held <= 0 ? 0 : 1 + (int) Math.min(steps, (long) held * steps / most);
     }
 }

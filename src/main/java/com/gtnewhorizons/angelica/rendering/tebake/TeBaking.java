@@ -2,6 +2,7 @@ package com.gtnewhorizons.angelica.rendering.tebake;
 
 import com.gtnewhorizons.angelica.AngelicaMod;
 import com.gtnewhorizons.angelica.config.AngelicaConfig;
+import com.gtnewhorizons.angelica.mixins.interfaces.ClientChunkList;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
@@ -13,11 +14,13 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.client.event.TextureStitchEvent;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 /**
  * Puts the parts of tile entities that do not move into the chunk mesh, so their renderers no longer draw them again
@@ -38,14 +41,15 @@ public final class TeBaking {
     private static volatile int epoch;
     private static boolean keepAmounts, fancyDrawers, barrelsShowItems;
     private static boolean barrelOverlay;
-    private static volatile boolean refreshAll;
+    /** Which kinds of tile entity have to be looked at again, wherever they are loaded. */
+    private static boolean refreshStorage, remeshPipes, remeshMachines;
 
-    /** Block positions whose snapshot is missing or outdated, from any thread. */
-    private static final ConcurrentLinkedQueue<long[]> wanted = new ConcurrentLinkedQueue<>();
+    /** Boxes of blocks, least corner then greatest, whose snapshots are missing or outdated. From any thread. */
+    private static final ConcurrentLinkedQueue<int[]> wanted = new ConcurrentLinkedQueue<>();
     private static final Set<String> warned = new HashSet<>();
 
     /** Counters for the budget log, all since launch. Those written by workers are atomic. */
-    public static long refreshes, refreshesUnchanged, compactingRebuildsSaved, pipeBodiesReused, pipeBodiesModelled, captureNanos;
+    public static long refreshes, refreshesUnchanged, amountRebuildsSaved, pipeBodiesReused, pipeBodiesModelled, captureNanos;
     public static final AtomicLong quadsMeshed = new AtomicLong(), leftOffLists = new AtomicLong(), emptyMachines = new AtomicLong(),
         sectionsMeshed = new AtomicLong(), meshNanos = new AtomicLong();
 
@@ -87,18 +91,16 @@ public final class TeBaking {
         pipes = AngelicaConfig.bakePipeBodies;
         skipEmptyMachines = AngelicaConfig.skipEmptyMachineRenderers;
         keepAmounts = AngelicaConfig.bakeKeepsAmounts;
-        if (storage != wasStorage || pipes != wasPipes || skipEmptyMachines != wasSkipping || keepAmounts != wasKeeping) refreshAll = true;
-        if (!storage && !wasStorage && !pipes && !refreshAll) {
-            if (!wanted.isEmpty()) wanted.clear();
-            return;
-        }
+        if (storage != wasStorage || storage && keepAmounts != wasKeeping) refreshStorage = true;
+        if (pipes != wasPipes) remeshPipes = true;
+        if (skipEmptyMachines != wasSkipping) remeshMachines = true;
         if (storage) {
             // Settings of the two mods that change what is drawn without any block update.
             final boolean fancy = StorageDrawersBaker.fancyIcons(), items = JabbaBaker.showsItems();
-            if (fancy != fancyDrawers || items != barrelsShowItems) refreshAll = true;
+            if (fancy != fancyDrawers || items != barrelsShowItems) refreshStorage = true;
             fancyDrawers = fancy;
             barrelsShowItems = items;
-            if (ItemIcons.recheck()) refreshAll = true;
+            if (ItemIcons.recheck()) refreshStorage = true;
         }
         barrelOverlay = storage && JabbaBaker.overlayShown();
 
@@ -106,26 +108,34 @@ public final class TeBaking {
         if (world == null) {
             wanted.clear();
             ItemIcons.clear();
+            refreshStorage = remeshPipes = remeshMachines = false;
             return;
         }
-        if (refreshAll) {
-            refreshAll = false;
-            wanted.clear();
-            refreshLoaded(world, mc.renderGlobal);
+        if (refreshStorage || remeshPipes || remeshMachines) {
+            final boolean forStorage = refreshStorage, forPipes = remeshPipes, forMachines = remeshMachines;
+            refreshStorage = remeshPipes = remeshMachines = false;
+            forEachLoaded(world, te -> {
+                final boolean changed = te instanceof BakedTileEntity baked ? forStorage && refresh(baked)
+                    : te instanceof MeshedPipeBody ? forPipes : forMachines && hasEmptyMachineRenderer(te);
+                if (changed) remesh(mc.renderGlobal, te.xCoord, te.yCoord, te.zCoord);
+            });
         }
-        for (long[] at = wanted.poll(); at != null; at = wanted.poll()) {
-            final int x = (int) at[0], y = (int) at[1], z = (int) at[2];
-            if (refreshAt(world, x, y, z)) remesh(mc.renderGlobal, x, y, z);
+        for (int[] box = wanted.poll(); box != null; box = wanted.poll()) {
+            if (storage) refreshBox(world, box[0], box[1], box[2], box[3], box[4], box[5], mc.renderGlobal);
         }
     }
 
-    private static void refreshLoaded(WorldClient world, RenderGlobal global) {
-        for (Object o : world.loadedTileEntityList) {
-            final TileEntity te = (TileEntity) o;
-            if (te.isInvalid()) continue;
-            final boolean changed = te instanceof BakedTileEntity baked ? refresh(baked)
-                : te instanceof MeshedPipeBody || hasEmptyMachineRenderer(te);
-            if (changed) remesh(global, te.xCoord, te.yCoord, te.zCoord);
+    /**
+     * Every tile entity in every loaded chunk. The world's own list will not do: it only has the ones that tick, and
+     * drawers and barrels do not on the client.
+     */
+    private static void forEachLoaded(WorldClient world, Consumer<TileEntity> action) {
+        final List<Chunk> chunks = ((ClientChunkList) world.getChunkProvider()).angelica$loadedChunks();
+        for (int i = 0; i < chunks.size(); i++) {
+            for (Object o : chunks.get(i).chunkTileEntityMap.values()) {
+                final TileEntity te = (TileEntity) o;
+                if (te.hasWorldObj() && !te.isInvalid()) action.accept(te);
+            }
         }
     }
 
@@ -141,16 +151,20 @@ public final class TeBaking {
     public static void beforeRemesh(WorldClient world, int x, int y, int z) {
         if (!storage || world == null) return;
         if (Minecraft.getMinecraft().func_152345_ab()) refreshAt(world, x, y, z);
-        else wanted.add(new long[] {x, y, z});
+        else want(x, y, z);
     }
 
     /** The same for a box of blocks. Looks at the tile entities in it rather than at every block. */
     public static void beforeRemesh(WorldClient world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         if (!storage || world == null) return;
-        final boolean here = Minecraft.getMinecraft().func_152345_ab();
-        if (!here) {
-            // A tile entity map must not be read from another thread. Ticks later, but then for certain.
-            refreshAll = true;
+        if (Minecraft.getMinecraft().func_152345_ab()) refreshBox(world, minX, minY, minZ, maxX, maxY, maxZ, null);
+        else wanted.add(new int[] {minX, minY, minZ, maxX, maxY, maxZ});
+    }
+
+    /** @param remesh what to ask for new meshes where something changed, or null if that is about to happen anyway */
+    private static void refreshBox(WorldClient world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, RenderGlobal remesh) {
+        if (minX == maxX && minY == maxY && minZ == maxZ) {
+            if (refreshAt(world, minX, minY, minZ) && remesh != null) remesh(remesh, minX, minY, minZ);
             return;
         }
         for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
@@ -159,7 +173,7 @@ public final class TeBaking {
                 for (Object o : world.getChunkFromChunkCoords(cx, cz).chunkTileEntityMap.values()) {
                     final TileEntity te = (TileEntity) o;
                     if (te instanceof BakedTileEntity baked && te.hasWorldObj() && !te.isInvalid() && te.xCoord >= minX && te.xCoord <= maxX
-                        && te.yCoord >= minY && te.yCoord <= maxY && te.zCoord >= minZ && te.zCoord <= maxZ) refresh(baked);
+                        && te.yCoord >= minY && te.yCoord <= maxY && te.zCoord >= minZ && te.zCoord <= maxZ && refresh(baked) && remesh != null) remesh(remesh, te.xCoord, te.yCoord, te.zCoord);
                 }
             }
         }
@@ -167,7 +181,7 @@ public final class TeBaking {
 
     /** Called by a mesh worker that found a tile entity without a usable snapshot. Any thread. */
     public static void want(int x, int y, int z) {
-        wanted.add(new long[] {x, y, z});
+        wanted.add(new int[] {x, y, z, x, y, z});
     }
 
     /** For events that change an item without asking for a new mesh. Asks for one if the look changed. */
@@ -175,6 +189,18 @@ public final class TeBaking {
         if (storage && te instanceof BakedTileEntity baked && te.hasWorldObj() && te.getWorldObj().isRemote && refresh(baked)) {
             remesh(Minecraft.getMinecraft().renderGlobal, te.xCoord, te.yCoord, te.zCoord);
         }
+    }
+
+    /** What a drawer's block shows of its amounts, before a change to one. */
+    public static long fillBefore(TileEntity te) {
+        return storage ? StorageDrawersBaker.visibleFill(te) : StorageDrawersBaker.UNKNOWN_FILL;
+    }
+
+    /** Whether the change made the block look different, so that the mesh it asks for is needed. */
+    public static boolean fillLooksDifferent(TileEntity te, long before) {
+        if (before == StorageDrawersBaker.UNKNOWN_FILL || before != StorageDrawersBaker.visibleFill(te)) return true;
+        amountRebuildsSaved++;
+        return false;
     }
 
     private static boolean refreshAt(WorldClient world, int x, int y, int z) {
@@ -214,24 +240,27 @@ public final class TeBaking {
         return renderer != null && renderer.getClass().getName().equals(EMPTY_MACHINE_RENDERER);
     }
 
-    /** For the log: loaded tile entities whose published snapshot no longer matches how they look. Should be zero. */
+    /**
+     * For the log: how many loaded drawers and barrels have icons in the mesh, need no renderer at all, have a snapshot
+     * that no longer matches how they look (should be zero), and have none yet (not meshed so far).
+     */
     public static int[] audit() {
         final WorldClient world = Minecraft.getMinecraft().theWorld;
-        int baked = 0, complete = 0, stale = 0, missing = 0;
+        final int[] found = new int[4];
         if (storage && world != null) {
-            for (Object o : world.loadedTileEntityList) {
-                if (!(o instanceof BakedTileEntity te) || ((TileEntity) o).isInvalid()) continue;
+            forEachLoaded(world, o -> {
+                if (!(o instanceof BakedTileEntity te)) return;
                 final BakeSnapshot has = te.angelica$snapshot();
                 if (has == null) {
-                    missing++;
-                    continue;
+                    found[3]++;
+                    return;
                 }
-                if (has.quads().count() > 0) baked++;
-                if (has.complete()) complete++;
-                if (!has.equals(te.angelica$bake())) stale++;
-            }
+                if (has.quads().count() > 0) found[0]++;
+                if (has.complete()) found[1]++;
+                if (!has.equals(te.angelica$bake())) found[2]++;
+            });
         }
-        return new int[] {baked, complete, stale, missing};
+        return found;
     }
 
     public static Map<String, String> refusedItems() {
@@ -253,7 +282,7 @@ public final class TeBaking {
             epoch++;
             ItemIcons.clear();
             PipeBodies.clear();
-            refreshAll = true;
+            refreshStorage = true;
         }
     }
 }

@@ -25,7 +25,7 @@ import java.util.Map;
 public class AngelicaRenderPassConfiguration {
 
     public static TerrainRenderPass SOLID_PASS, CUTOUT_MIPPED_PASS, TRANSLUCENT_PASS;
-    /** Item icons baked by {@code TeBaking}: like cutout terrain, but from the items atlas, which has no mipmaps. */
+    /** Item icons baked by {@code TeBaking}: like cutout terrain, but from {@code IconSheet}, which has no mipmaps. */
     public static TerrainRenderPass ITEMS_PASS;
     public static Material SOLID_MATERIAL, CUTOUT_MIPPED_MATERIAL, CUTOUT_MATERIAL, TRANSLUCENT_MATERIAL, ITEMS_MATERIAL;
 

@@ -25,7 +25,7 @@ import java.util.Map;
  * different. Client thread only: this calls into other mods' item code.
  *
  * <p>An item is refused, and stays with the tile entity's own renderer, whenever its look is not known to be a stack of
- * plain pictures: an unknown item renderer, the moving enchantment glint, see-through pictures, fluids.
+ * plain pictures: an unknown item renderer, the moving enchantment glint, see-through or animated pictures, fluids.
  */
 final class ItemIcons {
 
@@ -56,13 +56,16 @@ final class ItemIcons {
         if (entry == null) {
             // The stack belongs to the drawer, which may change it, so key and entry keep their own copy.
             final ItemStack own = stack.copy();
-            entry = new Entry(own, resolveSafely(own));
-            icons.put(new Key(item, own.getItemDamage(), own.getTagCompound()), entry);
+            // Copied again before any item code sees it: a key must not change once it is in the map.
+            final Key key = new Key(item, own.getItemDamage(), own.hasTagCompound() ? (NBTTagCompound) own.getTagCompound().copy() : null);
+            entry = new Entry(own, placeSafely(resolveSafely(own)));
+            icons.put(key, entry);
         }
         return entry.icon;
     }
 
     static void clear() {
+        IconSheet.clear();
         icons.clear();
         checking.clear();
     }
@@ -102,6 +105,15 @@ final class ItemIcons {
         return changed;
     }
 
+    private static BakedIcon placeSafely(BakedIcon icon) {
+        if (!icon.bakeable() || icon.cube()) return icon;
+        try {
+            return IconSheet.place(icon);
+        } catch (RuntimeException | LinkageError e) {
+            return BakedIcon.refused("its picture could not be read: " + e.getClass().getSimpleName());
+        }
+    }
+
     private static BakedIcon resolveSafely(ItemStack stack) {
         try {
             return resolve(stack);
@@ -130,7 +142,7 @@ final class ItemIcons {
             final IIcon icon = multi ? item.getIcon(stack, pass) : stack.getIconIndex();
             if (icon == null) continue;
             if (stack.hasEffect(pass)) return BakedIcon.refused("enchantment glint moves");
-            final String problem = addLayer(layers, icon, atlas == 1, item.getColorFromItemStack(stack, pass));
+            final String problem = addFlatLayer(layers, icon, atlas == 1, item.getColorFromItemStack(stack, pass));
             if (problem != null) return BakedIcon.refused(problem);
         }
         return BakedIcon.flat(layers.toArray(new BakedIcon.Layer[0]));
@@ -158,22 +170,26 @@ final class ItemIcons {
             if (icon == null) return BakedIcon.refused("block without an icon");
             final String problem = addLayer(sides, icon, false, tint);
             if (problem != null) return BakedIcon.refused(problem);
+            // The mesh draws a pixel or leaves it out, so there is no half see-through.
+            if (((SpriteExtension) icon).celeritas$getTransparencyLevel() == SpriteTransparencyLevel.TRANSLUCENT) return BakedIcon.refused("see-through block");
         }
         return BakedIcon.cube(sides.toArray(new BakedIcon.Layer[0]));
     }
 
+    /** @return what is wrong with it, or null */
+    static String addFlatLayer(List<BakedIcon.Layer> layers, IIcon icon, boolean itemsAtlas, int rgb) {
+        // Its finished picture is made once, so one with frames would stand still.
+        if (icon instanceof TextureAtlasSprite sprite && sprite.hasAnimationMetadata()) return "animated picture";
+        return addLayer(layers, icon, itemsAtlas, rgb);
+    }
+
     /**
-     * Adds one picture. The bottom one must not have half see-through pixels: the mesh draws a pixel fully or not at
-     * all when a shader pack is on, and the drawer front would show through in the original.
+     * Adds one picture of a flat icon, or one side of a block.
      *
      * @return what is wrong with it, or null
      */
     static String addLayer(List<BakedIcon.Layer> layers, IIcon icon, boolean itemsAtlas, int rgb) {
         if (!(icon instanceof TextureAtlasSprite sprite)) return "its icon is not a plain picture";
-        if (layers.isEmpty() && ((SpriteExtension) sprite).celeritas$getTransparencyLevel() == SpriteTransparencyLevel.TRANSLUCENT) {
-            return "see-through icon";
-        }
-        if (!layers.isEmpty() && layers.get(0).itemsAtlas() != itemsAtlas) return "icon mixes both texture atlases";
         layers.add(new BakedIcon.Layer(sprite, itemsAtlas, rgb & 0xFFFFFF));
         return null;
     }

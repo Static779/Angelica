@@ -3,13 +3,10 @@ package com.gtnewhorizons.angelica.rendering.celeritas;
 import com.gtnewhorizons.angelica.AngelicaMod;
 import com.gtnewhorizons.angelica.client.rendering.AngelicaFogService;
 import com.gtnewhorizons.angelica.config.AngelicaConfig;
-import com.gtnewhorizons.angelica.glsm.GLSMAttribStack;
-import com.gtnewhorizons.angelica.glsm.GLSMBlend;
 import com.gtnewhorizons.angelica.glsm.GLSMPrograms;
 import com.gtnewhorizons.angelica.glsm.GLSMQueries;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.RenderSystem;
-import com.gtnewhorizons.angelica.glsm.StateSet;
 import com.gtnewhorizons.angelica.glsm.backend.BackendManager;
 import com.gtnewhorizons.angelica.rendering.culling.GpuTerrainCuller;
 import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
@@ -18,6 +15,7 @@ import com.gtnewhorizons.angelica.rendering.TextureSamplers;
 import com.gtnewhorizons.angelica.rendering.celeritas.api.IrisShaderProvider;
 import com.gtnewhorizons.angelica.rendering.celeritas.api.IrisShaderProviderHolder;
 import com.gtnewhorizons.angelica.rendering.culling.GpuCulling;
+import com.gtnewhorizons.angelica.rendering.tebake.IconSheet;
 import com.gtnewhorizons.angelica.rendering.translucency.TranslucencyLayers;
 import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import me.jellysquid.mods.sodium.client.gui.options.named.MultiDrawMode;
@@ -32,8 +30,6 @@ import net.coderbot.iris.pipeline.WorldRenderingPipeline;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shadows.ShadowRenderingState;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.TextureMap;
-import net.minecraft.util.ResourceLocation;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.DirectMultiDrawBatch;
 import org.embeddedt.embeddium.impl.gl.device.MultiDrawBatch;
@@ -81,7 +77,6 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
 
     private GlProgram<ChunkShaderInterface> irisProgram;
     private boolean terrainSamplerBound;
-    private int itemsBlendDepth = -1;
     private final GpuTerrainCuller culler;
     private final SdlShadowVoxelizationSink shadowVoxelSink = new SdlShadowVoxelizationSink();
     private final ReusableCachedBatch gpuBatch = new ReusableCachedBatch();
@@ -183,7 +178,8 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
             // Fall back to default shader
             this.irisProgram = null;
             beginDefault(pass);
-            if (pass == AngelicaRenderPassConfiguration.ITEMS_PASS) beginItems();
+            // No sampler for the icons: the terrain ones expect mipmaps, which the icon sheet does not have.
+            if (pass == AngelicaRenderPassConfiguration.ITEMS_PASS) bindTerrainTexture(IconSheet.texture());
             else bindTerrainSampler();
         } finally {
             if (Tracy.ENABLED) Tracy.endZone();
@@ -223,7 +219,6 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
             endIrisPass(pass);
         } else {
             if (pass == AngelicaRenderPassConfiguration.TRANSLUCENT_PASS) TranslucencyLayers.INSTANCE.endTerrainSplit();
-            if (pass == AngelicaRenderPassConfiguration.ITEMS_PASS) endItems();
             super.end(pass);
         }
     }
@@ -240,32 +235,13 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
                 program.unbind();
             } finally {
                 pass.endDrawing();
-                if (pass == AngelicaRenderPassConfiguration.ITEMS_PASS) bindAtlas(TextureMap.locationBlocksTexture);
             }
         }
     }
 
-    /**
-     * No sampler object here: the terrain ones expect mipmaps, which the items atlas does not have. Blending is what
-     * the item renderer uses, for the soft edge pixels some overlays have.
-     */
-    private void beginItems() {
-        bindAtlas(TextureMap.locationItemsTexture);
-        itemsBlendDepth = GLSMAttribStack.pushState(StateSet.BLEND);
-        GLSMBlend.enableBlend();
-        GLSMBlend.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
-    }
-
-    private void endItems() {
-        if (itemsBlendDepth < 0) return;
-        GLSMAttribStack.popStateTo(itemsBlendDepth);
-        itemsBlendDepth = -1;
-        bindAtlas(TextureMap.locationBlocksTexture);
-    }
-
-    private static void bindAtlas(ResourceLocation atlas) {
+    private static void bindTerrainTexture(int texture) {
         GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + BLOCK_TEXTURE_UNIT);
-        Minecraft.getMinecraft().getTextureManager().bindTexture(atlas);
+        GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, texture);
     }
 
     private void bindTerrainSampler() {
@@ -353,7 +329,9 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
             TerrainDepthPrepass.setPhase(TerrainDepthPrepass.OFF);
             try {
                 if (irisProgram != null) endIrisPass(renderPass);
-                endItems();
+                if (renderPass == AngelicaRenderPassConfiguration.ITEMS_PASS) {
+                    bindTerrainTexture(Minecraft.getMinecraft().getTextureMapBlocks().getGlTextureId());
+                }
             } finally {
                 TerrainDepthPrepass.restoreState();
                 unbindTerrainSampler();

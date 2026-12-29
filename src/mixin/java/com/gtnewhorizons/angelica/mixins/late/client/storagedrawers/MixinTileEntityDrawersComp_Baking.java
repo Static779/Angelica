@@ -1,6 +1,5 @@
 package com.gtnewhorizons.angelica.mixins.late.client.storagedrawers;
 
-import com.gtnewhorizons.angelica.rendering.tebake.StorageDrawersBaker;
 import com.gtnewhorizons.angelica.rendering.tebake.TeBaking;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import net.minecraft.tileentity.TileEntity;
@@ -21,17 +20,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "com.jaquadro.minecraft.storagedrawers.block.tile.TileEntityDrawersComp", remap = false)
 public abstract class MixinTileEntityDrawersComp_Baking {
     @Unique
-    private int angelica$fillBefore;
+    private long angelica$compactingFillBefore;
 
-    @Inject(method = "clientUpdateCount", at = @At("HEAD"))
+    @Inject(method = "clientUpdateCount(II)V", at = @At("HEAD"))
     private void angelica$rememberFill(CallbackInfo ci) {
-        angelica$fillBefore = TeBaking.bakesStorage() ? StorageDrawersBaker.visibleFill((TileEntity) (Object) this) : -1;
+        angelica$compactingFillBefore = TeBaking.fillBefore((TileEntity) (Object) this);
     }
 
-    @WrapWithCondition(method = "clientUpdateCount", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;func_147479_m(III)V"))
+    @WrapWithCondition(method = "clientUpdateCount(II)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;func_147479_m(III)V"))
     private boolean angelica$onlyWhenVisible(World world, int x, int y, int z) {
-        if (angelica$fillBefore == -1 || angelica$fillBefore != StorageDrawersBaker.visibleFill((TileEntity) (Object) this)) return true;
-        TeBaking.compactingRebuildsSaved++;
-        return false;
+        return TeBaking.fillLooksDifferent((TileEntity) (Object) this, angelica$compactingFillBefore);
     }
 }

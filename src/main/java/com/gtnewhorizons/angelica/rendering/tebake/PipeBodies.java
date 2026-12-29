@@ -12,10 +12,11 @@ import java.util.Map;
  */
 public final class PipeBodies {
     private static final int INTS_PER_VERTEX = 8, COLOR = 5, LIGHT = 7;
-    /** Far more looks than a base has. Only a mod that makes every pipe different would reach it. */
-    private static final int MAX_LOOKS = 4096;
+    /** 64 MB. Around a thousand looks, far more than a base has. */
+    private static final int MAX_INTS = 16 << 20;
 
     private static final Map<Object, int[]> bodies = new HashMap<>();
+    private static int ints;
 
     private PipeBodies() {}
 
@@ -24,18 +25,20 @@ public final class PipeBodies {
     }
 
     /**
-     * Keeps a modelled body. The model comes with plain white corners; each side gets the shade every other block's
-     * side has, because the mesh has no lamp to light it.
+     * Keeps a modelled body. The mod's models carry a lamp's light in their colours, meant for a renderer; in the mesh
+     * each side gets the shade every other block's side has instead.
      */
     public static int[] put(Object look, int[] vertices) {
         shade(vertices);
-        if (bodies.size() >= MAX_LOOKS) bodies.clear();
+        if (ints + vertices.length > MAX_INTS) clear();
+        ints += vertices.length;
         bodies.put(look, vertices);
         return vertices;
     }
 
     public static void clear() {
         bodies.clear();
+        ints = 0;
     }
 
     public static int size() {
@@ -49,11 +52,9 @@ public final class PipeBodies {
             final float bx = x(v, quad, 3) - x(v, quad, 1), by = y(v, quad, 3) - y(v, quad, 1), bz = z(v, quad, 3) - z(v, quad, 1);
             final float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
             final float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-            if (length < 1e-9f) continue;
-            final float shade = VanillaDiffuseProvider.INSTANCE.getDiffuse(nx / length, ny / length, nz / length, true);
+            final float shade = length < 1e-9f ? 1 : VanillaDiffuseProvider.INSTANCE.getDiffuse(nx / length, ny / length, nz / length, true);
             for (int i = 0; i < 4; i++) {
-                final int at = quad + i * INTS_PER_VERTEX + COLOR;
-                v[at] = VanillaDiffuseProvider.multiplyColor(v[at], shade);
+                v[quad + i * INTS_PER_VERTEX + COLOR] = VanillaDiffuseProvider.multiplyColor(0xFFFFFFFF, shade);
             }
         }
     }

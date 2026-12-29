@@ -1,6 +1,7 @@
 package com.gtnewhorizons.angelica.rendering.tebake;
 
 import com.gtnewhorizons.angelica.AngelicaMod;
+import io.netty.channel.ChannelHandlerContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
@@ -35,6 +36,14 @@ public final class JabbaBaker {
             final Class<?> upgrades = Class.forName(PKG + "common.items.upgrades.UpgradeSide");
             front = upgrades.getField("FRONT").getInt(null);
             sticker = upgrades.getField("STICKER").getInt(null);
+            // The mixins that leave out what is baked, and notice a new item, only attach to methods like these.
+            final Class<?> at = Class.forName(PKG + "common.blocks.logic.Coordinates"), renderer = Class.forName(PKG + "client.render.TileEntityBaseRenderer");
+            renderer.getDeclaredMethod("renderStackOnBlock", ItemStack.class, ForgeDirection.class, ForgeDirection.class, at, float.class, double.class, double.class);
+            renderer.getDeclaredMethod("renderTextOnBlock", String.class, ForgeDirection.class, ForgeDirection.class, at, float.class, double.class, double.class, int.class, byte.class);
+            for (String message : new String[] {"Message0x01ContentUpdate", "Message0x06FullStorage"}) {
+                final Class<?> handler = Class.forName(PKG + "network." + message);
+                handler.getDeclaredMethod("channelRead0", ChannelHandlerContext.class, handler);
+            }
             ready = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             failed = true;

@@ -1,5 +1,6 @@
 package com.gtnewhorizons.angelica.mixins.early.celeritas.terrain;
 
+import com.gtnewhorizons.angelica.mixins.interfaces.ClientChunkList;
 import net.minecraft.client.multiplayer.ChunkProviderClient;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
@@ -13,8 +14,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.List;
+
 @Mixin(ChunkProviderClient.class)
-public abstract class MixinChunkProviderClient {
+public abstract class MixinChunkProviderClient implements ClientChunkList {
+    @Shadow private List<Chunk> chunkListing;
+
+    @Override
+    public List<Chunk> angelica$loadedChunks() {
+        return this.chunkListing;
+    }
+
     @Shadow @Final private World worldObj;
 
     @Inject(method = "loadChunk", at = @At("RETURN"))

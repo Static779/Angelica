@@ -236,6 +236,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
                                         sectionBuilt = new ArrayList<>();
                                         sectionBuiltResults = new IntArrayList();
                                     }
+                                    if (!threaded && built instanceof MeshedPipeBody pipe) pipe.angelica$setBodyCaptured(false);
                                     sectionBuilt.add(built);
                                     sectionBuiltResults.add(built.angelica$prepareFromSection(region));
                                 }
@@ -421,6 +422,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
             Tracy.zoneValue(blocks.size());
         }
 
+        MeshedPipeBody.begin(m.renderData.sectionBuilt);
         try {
             slice.setRenderingBlock(null);
 

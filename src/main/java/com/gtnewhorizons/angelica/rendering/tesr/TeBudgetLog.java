@@ -9,6 +9,7 @@ import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.mixins.interfaces.ITileEntityBoundingBoxCache;
 import com.gtnewhorizons.angelica.rendering.TileEntityRenderBoundsRegistry;
 import com.gtnewhorizons.angelica.proxy.ClientProxy;
+import com.gtnewhorizons.angelica.rendering.tebake.BakeReport;
 import com.gtnewhorizons.angelica.rendering.teculling.TeVisibility;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.coderbot.iris.Iris;
@@ -165,6 +166,7 @@ public final class TeBudgetLog {
             active = true;
             sampleFrame = true;
             header();
+            BakeReport.begin();
             return;
         }
         frames++;
@@ -452,6 +454,8 @@ public final class TeBudgetLog {
                 s.walls[TeVisibility.HIDDEN_DRAWN] / f, s.walls[TeVisibility.HIDDEN_SKIPPED] / f,
                 s.walls[TeVisibility.SEEN] / f, s.walls[TeVisibility.NO_BOX] / f, s.name));
         }
+
+        BakeReport.write(lines, windowNanos / 1e9);
 
         final Map<String, long[]> mods = new TreeMap<>();
         for (ClassStats s : classes.values()) {

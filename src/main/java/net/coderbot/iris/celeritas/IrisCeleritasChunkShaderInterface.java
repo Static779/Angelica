@@ -6,6 +6,7 @@ import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
 import com.gtnewhorizons.angelica.mixins.interfaces.EntityRendererAccessor;
 import com.gtnewhorizons.angelica.rendering.celeritas.AngelicaRenderPassConfiguration;
 import com.gtnewhorizons.angelica.rendering.celeritas.TerrainDepthPrepass;
+import com.gtnewhorizons.angelica.rendering.tebake.IconSheet;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gl.blending.BlendModeOverride;
 import net.coderbot.iris.gl.blending.BufferBlendOverride;
@@ -20,7 +21,6 @@ import net.coderbot.iris.shadows.ShadowRenderingState;
 import net.coderbot.iris.uniforms.custom.CustomUniforms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.client.renderer.texture.TextureMap;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderBindingContext;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloat3v;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformInt;
@@ -132,7 +132,8 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         }
 
         GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + IrisSamplers.ALBEDO_TEXTURE_UNIT);
-        GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, atlasFor(pass).getGlTextureId());
+        GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, pass == AngelicaRenderPassConfiguration.ITEMS_PASS
+            ? IconSheet.texture() : Minecraft.getMinecraft().getTextureMapBlocks().getGlTextureId());
 
         GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + IrisSamplers.LIGHTMAP_TEXTURE_UNIT);
         final DynamicTexture lightmapTexture = ((EntityRendererAccessor) Minecraft.getMinecraft().entityRenderer).getLightmapTexture();
@@ -166,12 +167,6 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         if (Tracy.ENABLED) Tracy.beginZone(Z_IRIS_SETUP_CUSTOM);
         customUniforms.push(this);
         if (Tracy.ENABLED) Tracy.endZone();
-    }
-
-    private static TextureMap atlasFor(TerrainRenderPass pass) {
-        final Minecraft mc = Minecraft.getMinecraft();
-        return pass == AngelicaRenderPassConfiguration.ITEMS_PASS
-            ? (TextureMap) mc.getTextureManager().getTexture(TextureMap.locationItemsTexture) : mc.getTextureMapBlocks();
     }
 
     /** True when the pack's terrain program declares the prepass uniform, i.e. it has a depth-only path. */

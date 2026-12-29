@@ -267,7 +267,8 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
 
     /**
      * Adds the finished quads of a tile entity at the block {@link #blockRenderContext} is set to. The light is that of
-     * the block in front of each quad, as the renderers they come from use; a quad against a solid block is left out.
+     * the block in front of each quad, as the renderers they come from use. A quad right against a solid block is left
+     * out; the front of a half drawer is not, since half a block of air is left to look through.
      */
     @SuppressWarnings("unchecked")
     public void pushBaked(BakedQuads quads, IBlockAccess world, ChunkBuildBuffers buffers) {
@@ -276,18 +277,18 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
         final int blockX = blockRenderContext.localPosX, blockY = blockRenderContext.localPosY, blockZ = blockRenderContext.localPosZ;
         final float[] from = quads.vertices();
         int litSide = -1, light = 0;
-        boolean hidden = false;
+        boolean covered = false;
 
         for (int quad = 0, at = 0; quad < quads.count(); quad++) {
             final int side = quads.side(quad);
             if (side != litSide) {
                 final ForgeDirection dir = ForgeDirection.getOrientation(side);
                 final int x = originX + blockX + dir.offsetX, y = originY + blockY + dir.offsetY, z = originZ + blockZ + dir.offsetZ;
-                hidden = world.getBlock(x, y, z).isOpaqueCube();
-                light = hidden ? 0 : world.getLightBrightnessForSkyBlocks(x, y, z, 0);
+                covered = world.getBlock(x, y, z).isOpaqueCube();
+                light = world.getLightBrightnessForSkyBlocks(x, y, z, 0);
                 litSide = side;
             }
-            if (hidden) {
+            if (covered && quads.isAtFace(quad)) {
                 at += BakedQuads.FLOATS_PER_QUAD;
                 continue;
             }
@@ -311,9 +312,9 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
                 vertices[i].vanillaNormal = normal;
             }
             final TextureAtlasSprite sprite = quads.sprite(quad);
-            if (sprite.hasAnimationMetadata()) animatedSprites.add(sprite);
+            if (sprite != null && sprite.hasAnimationMetadata()) animatedSprites.add(sprite);
 
-            final Material material = quads.usesItemsAtlas(quad) ? AngelicaRenderPassConfiguration.ITEMS_MATERIAL : AngelicaRenderPassConfiguration.CUTOUT_MATERIAL;
+            final Material material = quads.isOnSheet(quad) ? AngelicaRenderPassConfiguration.ITEMS_MATERIAL : AngelicaRenderPassConfiguration.CUTOUT_MIPPED_MATERIAL;
             final var builder = buffers.get(material);
             if (builder.getEncoder() instanceof ContextAwareChunkVertexEncoder iris) iris.setContext(blockRenderContext);
             builder.getVertexBuffer(QuadUtil.findNormalFace(normal)).push(vertices, material);

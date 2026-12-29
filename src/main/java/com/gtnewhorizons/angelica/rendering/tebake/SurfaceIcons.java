@@ -72,25 +72,29 @@ final class SurfaceIcons {
     }
 
     static int quadsFor(BakedIcon icon) {
-        return icon.layers().length;
+        return icon.cube() ? icon.layers().length : icon.sheetUv() != null ? 1 : 0;
     }
 
     static void add(BakedQuads out, BakedIcon icon, Matrix4f place, int side) {
-        final BakedIcon.Layer[] layers = icon.layers();
-        for (int i = 0; i < layers.length; i++) {
-            final float shade = icon.cube() ? BakedIcon.CUBE_SHADE[i] : 1f;
-            addQuad(out, layers[i], icon.cube() ? CUBE[i] : FLAT, shade, place, side);
+        if (!icon.cube()) {
+            final float[] uv = icon.sheetUv();
+            if (uv != null) addQuad(out, null, uv[0], uv[1], uv[2], uv[3], 0xFFFFFFFF, FLAT, place, side);
+            return;
+        }
+        for (int i = 0; i < icon.layers().length; i++) {
+            final BakedIcon.Layer layer = icon.layers()[i];
+            final TextureAtlasSprite sprite = layer.sprite();
+            addQuad(out, sprite, sprite.getMinU(), sprite.getMinV(), sprite.getMaxU(), sprite.getMaxV(),
+                abgr(layer.rgb(), BakedIcon.CUBE_SHADE[i]), CUBE[i], place, side);
         }
     }
 
-    private static void addQuad(BakedQuads out, BakedIcon.Layer layer, float[][] corners, float shade, Matrix4f place, int side) {
+    private static void addQuad(BakedQuads out, TextureAtlasSprite sprite, float minU, float minV, float maxU, float maxV, int abgr, float[][] corners, Matrix4f place, int side) {
         final Vector3f[] p = new Vector3f[4];
         for (int i = 0; i < 4; i++) p[i] = place.transformPosition(corners[i][0], corners[i][1], 0, new Vector3f());
         final Vector3f normal = new Vector3f(p[1]).sub(p[0]).cross(new Vector3f(p[2]).sub(p[0]));
         final boolean flip = normal.dot(SIDE[side]) < 0;
 
-        final TextureAtlasSprite sprite = layer.sprite();
-        final float minU = sprite.getMinU(), maxU = sprite.getMaxU(), minV = sprite.getMinV(), maxV = sprite.getMaxV();
         int at = out.cursor();
         for (int i = 0; i < 4; i++) {
             final int c = flip ? 3 - i : i;
@@ -100,7 +104,7 @@ final class SurfaceIcons {
             out.vertices[at++] = corners[c][2] == 0 ? minU : maxU;
             out.vertices[at++] = corners[c][3] == 0 ? minV : maxV;
         }
-        out.commit(sprite, layer.itemsAtlas(), abgr(layer.rgb(), shade), side);
+        out.commit(sprite, sprite == null, abgr, side);
     }
 
     static int abgr(int rgb, float shade) {

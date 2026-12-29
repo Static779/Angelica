@@ -13,6 +13,13 @@ public interface MeshedPipeBody extends SectionBuiltBlockEntity {
     /** Whether the mesh on screen contains the body, so the renderer must not draw it. */
     boolean angelica$isBodyMeshed();
 
+    /** Before a capture: none of the section's pipes is in the mesh yet, whatever an earlier one put in. */
+    static void begin(SectionBuiltBlockEntity[] built) {
+        for (SectionBuiltBlockEntity te : built) {
+            if (te instanceof MeshedPipeBody pipe) pipe.angelica$setBodyCaptured(false);
+        }
+    }
+
     /** Writes into a section's results which of its pipes the capture that just ended put in the mesh. */
     static void collect(SectionBuiltBlockEntity[] built, int[] results) {
         for (int i = 0; i < built.length; i++) {

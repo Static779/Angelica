@@ -16,12 +16,12 @@ import net.minecraftforge.common.util.ForgeDirection;
 @Mixin(targets = "com.jaquadro.minecraft.storagedrawers.client.renderer.TileEntityDrawersRenderer", remap = false)
 public abstract class MixinTileEntityDrawersRenderer_Baking {
 
-    @Inject(method = "renderFastItem", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "renderFastItem(Lnet/minecraft/item/ItemStack;Lcom/jaquadro/minecraft/storagedrawers/block/tile/TileEntityDrawers;ILnet/minecraftforge/common/util/ForgeDirection;FF)V", at = @At("HEAD"), cancellable = true)
     private void angelica$skipMeshedSlot(ItemStack stack, @Coerce Object tile, int slot, ForgeDirection side, float depth, float partialTicks, CallbackInfo ci) {
         if (tile instanceof BakedTileEntity baked && (baked.angelica$meshed() >> slot & 1) != 0) ci.cancel();
     }
 
-    @Inject(method = "drawDrawerTexts", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "drawDrawerTexts(Lcom/jaquadro/minecraft/storagedrawers/block/tile/TileEntityDrawers;ILnet/minecraftforge/common/util/ForgeDirection;FF)V", at = @At("HEAD"), cancellable = true)
     private void angelica$hideAmount(CallbackInfo ci) {
         if (TeBaking.hidesAmounts()) ci.cancel();
     }

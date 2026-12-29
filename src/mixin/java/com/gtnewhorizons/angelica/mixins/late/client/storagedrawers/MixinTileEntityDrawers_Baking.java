@@ -3,10 +3,16 @@ package com.gtnewhorizons.angelica.mixins.late.client.storagedrawers;
 import com.gtnewhorizons.angelica.rendering.tebake.BakeSnapshot;
 import com.gtnewhorizons.angelica.rendering.tebake.BakedTileEntity;
 import com.gtnewhorizons.angelica.rendering.tebake.StorageDrawersBaker;
+import com.gtnewhorizons.angelica.rendering.tebake.TeBaking;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Keeps the snapshot of what the drawer shows, and which slots the mesh on screen already contains. */
 @Pseudo
@@ -16,6 +22,20 @@ public abstract class MixinTileEntityDrawers_Baking implements BakedTileEntity {
     private volatile BakeSnapshot angelica$snapshot;
     @Unique
     private int angelica$meshed;
+
+    @Unique
+    private long angelica$fillBefore;
+
+    @Inject(method = "clientUpdateCount(II)V", at = @At("HEAD"))
+    private void angelica$rememberFill(CallbackInfo ci) {
+        angelica$fillBefore = TeBaking.fillBefore((TileEntity) (Object) this);
+    }
+
+    /** A status upgrade's lamp or bar is part of the block, but most single items do not move it. */
+    @WrapWithCondition(method = "clientUpdateCount(II)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;func_147479_m(III)V"))
+    private boolean angelica$onlyWhenVisible(World world, int x, int y, int z) {
+        return TeBaking.fillLooksDifferent((TileEntity) (Object) this, angelica$fillBefore);
+    }
 
     @Override
     public BakeSnapshot angelica$bake() {

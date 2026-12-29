@@ -3,13 +3,14 @@ package com.gtnewhorizons.angelica.rendering.tebake;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 
 /**
- * What an item looks like when it is drawn flat on a surface, as plain data: a stack of pictures from one of the two
- * texture atlases, or the three visible sides of a block. Made on the client thread, never changed afterwards, so any
+ * What an item looks like when it is drawn flat on a surface, as plain data: a stack of pictures from the two texture
+ * atlases, or the three visible sides of a block. Made on the client thread, never changed afterwards, so any
  * thread may read it.
  *
+ * @param sheetUv where a flat icon's finished picture is on the {@link IconSheet}: least u and v, then greatest
  * @param refusal why the item cannot be baked, or null if it can
  */
-public record BakedIcon(Layer[] layers, boolean cube, String refusal) {
+public record BakedIcon(Layer[] layers, boolean cube, float[] sheetUv, String refusal) {
 
     /** Shade of the top, left and right side of a block icon, the way the inventory draws it. */
     static final float[] CUBE_SHADE = {1.0f, 0.64f, 0.43f};
@@ -18,16 +19,20 @@ public record BakedIcon(Layer[] layers, boolean cube, String refusal) {
     public record Layer(TextureAtlasSprite sprite, boolean itemsAtlas, int rgb) {}
 
     static BakedIcon flat(Layer... layers) {
-        return new BakedIcon(layers, false, null);
+        return new BakedIcon(layers, false, null, null);
     }
 
     /** @param sides top, left and right as seen on screen */
     static BakedIcon cube(Layer... sides) {
-        return new BakedIcon(sides, true, null);
+        return new BakedIcon(sides, true, null, null);
     }
 
     static BakedIcon refused(String why) {
-        return new BakedIcon(new Layer[0], false, why);
+        return new BakedIcon(new Layer[0], false, null, why);
+    }
+
+    BakedIcon placed(float[] uv) {
+        return new BakedIcon(layers, cube, uv, refusal);
     }
 
     public boolean bakeable() {

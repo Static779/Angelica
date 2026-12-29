@@ -17,7 +17,7 @@ public final class BakedQuads {
     /** ABGR, one per quad. */
     final int[] colors;
     final TextureAtlasSprite[] sprites;
-    final boolean[] itemsAtlas;
+    final boolean[] onSheet;
     /** Direction the quad faces, as a Forge ordinal. Its light comes from the block on that side. */
     final byte[] sides;
     private int count;
@@ -26,7 +26,7 @@ public final class BakedQuads {
         vertices = new float[capacity * FLOATS_PER_QUAD];
         colors = new int[capacity];
         sprites = new TextureAtlasSprite[capacity];
-        itemsAtlas = new boolean[capacity];
+        onSheet = new boolean[capacity];
         sides = new byte[capacity];
     }
 
@@ -42,12 +42,20 @@ public final class BakedQuads {
         return colors[quad];
     }
 
+    /** The block picture used, or null for a quad on the {@link IconSheet}. */
     public TextureAtlasSprite sprite(int quad) {
         return sprites[quad];
     }
 
-    public boolean usesItemsAtlas(int quad) {
-        return itemsAtlas[quad];
+    public boolean isOnSheet(int quad) {
+        return onSheet[quad];
+    }
+
+    /** Whether the quad lies on, or just inside or outside, the side of the block it faces. */
+    public boolean isAtFace(int quad) {
+        final int side = sides[quad];
+        final float at = vertices[quad * FLOATS_PER_QUAD + (side < 2 ? 1 : side < 4 ? 2 : 0)];
+        return Math.abs(at - (side & 1)) < 0.25f;
     }
 
     public int side(int quad) {
@@ -55,9 +63,9 @@ public final class BakedQuads {
     }
 
     /** Adds the quad whose twenty floats were just written at {@link #cursor()}. */
-    void commit(TextureAtlasSprite sprite, boolean fromItems, int abgr, int side) {
+    void commit(TextureAtlasSprite sprite, boolean sheet, int abgr, int side) {
         sprites[count] = sprite;
-        itemsAtlas[count] = fromItems;
+        onSheet[count] = sheet;
         colors[count] = abgr;
         sides[count] = (byte) side;
         count++;
@@ -72,7 +80,7 @@ public final class BakedQuads {
         if (this == o) return true;
         if (!(o instanceof BakedQuads other) || count != other.count) return false;
         for (int i = 0; i < count; i++) {
-            if (colors[i] != other.colors[i] || sides[i] != other.sides[i] || itemsAtlas[i] != other.itemsAtlas[i]
+            if (colors[i] != other.colors[i] || sides[i] != other.sides[i] || onSheet[i] != other.onSheet[i]
                 || sprites[i] != other.sprites[i]) return false;
         }
         for (int i = 0; i < count * FLOATS_PER_QUAD; i++) {
