@@ -1,7 +1,6 @@
 package com.gtnewhorizons.angelica.rendering.tebake;
 
 import com.gtnewhorizons.angelica.AngelicaMod;
-import io.netty.channel.ChannelHandlerContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
@@ -10,6 +9,7 @@ import org.joml.Matrix4f;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.util.List;
 
 /** Reads a JABBA barrel. Bound by name, like {@link StorageDrawersBaker}. Client thread only. */
 public final class JabbaBaker {
@@ -40,10 +40,10 @@ public final class JabbaBaker {
             final Class<?> at = Class.forName(PKG + "common.blocks.logic.Coordinates"), renderer = Class.forName(PKG + "client.render.TileEntityBaseRenderer");
             renderer.getDeclaredMethod("renderStackOnBlock", ItemStack.class, ForgeDirection.class, ForgeDirection.class, at, float.class, double.class, double.class);
             renderer.getDeclaredMethod("renderTextOnBlock", String.class, ForgeDirection.class, ForgeDirection.class, at, float.class, double.class, double.class, int.class, byte.class);
-            for (String message : new String[] {"Message0x01ContentUpdate", "Message0x06FullStorage"}) {
-                final Class<?> handler = Class.forName(PKG + "network." + message);
-                handler.getDeclaredMethod("channelRead0", ChannelHandlerContext.class, handler);
-            }
+            CallSites.require(PKG + "client.render.TileEntityBarrelRenderer", List.of("renderTileEntityAt", "func_147500_a"), List.of("renderStackOnBlock"));
+            CallSites.require(PKG + "client.render.TileEntityBarrelRenderer", List.of("renderTileEntityAt", "func_147500_a"), List.of("renderTextOnBlock"));
+            CallSites.require(PKG + "network.Message0x01ContentUpdate", "channelRead0", "getTileEntity", "func_147438_o");
+            CallSites.require(PKG + "network.Message0x06FullStorage", "channelRead0", "getTileEntity", "func_147438_o");
             ready = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             failed = true;

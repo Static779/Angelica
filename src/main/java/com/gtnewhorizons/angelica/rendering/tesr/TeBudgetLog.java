@@ -176,7 +176,8 @@ public final class TeBudgetLog {
         if (now - windowStart >= WINDOW_NANOS) {
             report(now - windowStart);
             reset();
-            windowStart = now;
+            // Writing the report must not count as frame time of the window it opens.
+            lastFrame = windowStart = System.nanoTime();
             sampleFrame = true;
         }
     }

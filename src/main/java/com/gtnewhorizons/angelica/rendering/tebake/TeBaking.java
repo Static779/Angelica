@@ -9,6 +9,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.client.event.TextureStitchEvent;
@@ -132,7 +133,10 @@ public final class TeBaking {
     private static void forEachLoaded(WorldClient world, Consumer<TileEntity> action) {
         final List<Chunk> chunks = ((ClientChunkList) world.getChunkProvider()).angelica$loadedChunks();
         for (int i = 0; i < chunks.size(); i++) {
-            for (Object o : chunks.get(i).chunkTileEntityMap.values()) {
+            final Chunk chunk = chunks.get(i);
+            // A chunk the server sent twice is in the list twice, and only the newer one is in the world.
+            if (world.getChunkFromChunkCoords(chunk.xPosition, chunk.zPosition) != chunk) continue;
+            for (Object o : chunk.chunkTileEntityMap.values()) {
                 final TileEntity te = (TileEntity) o;
                 if (te.hasWorldObj() && !te.isInvalid()) action.accept(te);
             }
@@ -201,6 +205,18 @@ public final class TeBaking {
         if (before == StorageDrawersBaker.UNKNOWN_FILL || before != StorageDrawersBaker.visibleFill(te)) return true;
         amountRebuildsSaved++;
         return false;
+    }
+
+    /**
+     * Whether a description packet that was just applied changed how a drawer looks. The server also sends one when a
+     * locked drawer runs empty and for every handful put in by hand.
+     *
+     * @param last what the previous packet said without amounts, or null
+     * @param now the same for this one
+     */
+    public static boolean packetLooksDifferent(TileEntity te, NBTTagCompound last, NBTTagCompound now, long fillBefore) {
+        if (!storage || last == null || !last.equals(now) || te instanceof BakedTileEntity baked && refresh(baked)) return true;
+        return fillLooksDifferent(te, fillBefore);
     }
 
     private static boolean refreshAt(WorldClient world, int x, int y, int z) {

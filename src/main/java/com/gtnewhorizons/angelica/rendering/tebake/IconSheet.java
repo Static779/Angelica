@@ -42,7 +42,7 @@ public final class IconSheet {
         }
     }
 
-    private static int texture;
+    private static int texture, reader;
     private static final List<Shelf> shelves = new ArrayList<>();
     private static int shelvesEnd;
 
@@ -74,6 +74,7 @@ public final class IconSheet {
         }
         int size = 0;
         for (int w : widths) size = Math.max(size, w);
+        for (int w : widths) if (size % w != 0) return BakedIcon.refused("its pictures do not fit on each other");
         final int[] picture = compose(pixels, widths, tints, size);
         if (picture == null) return BakedIcon.refused("see-through icon");
         final int[] at = allocate(size + 2);
@@ -86,6 +87,7 @@ public final class IconSheet {
     /**
      * Lays square pictures over each other the way the item renderer's blending does.
      *
+     * @param widths each picture's side, a divisor of {@code size}
      * @param pixels each picture's pixels as ABGR, top row first
      * @param tints a colour to multiply each picture with, as RGB
      * @return the result as ABGR with every pixel either solid or empty, or null if what is behind the item would show
@@ -93,7 +95,6 @@ public final class IconSheet {
     static int[] compose(int[][] pixels, int[] widths, int[] tints, int size) {
         final int[] out = new int[size * size];
         for (int layer = 0; layer < pixels.length; layer++) {
-            if (size % widths[layer] != 0) return null;
             final int scale = size / widths[layer], tint = tints[layer];
             for (int y = 0; y < size; y++) {
                 for (int x = 0; x < size; x++) {
@@ -141,11 +142,14 @@ public final class IconSheet {
         final ByteBuffer bytes = BufferUtils.createByteBuffer(size * size * 4);
         final int previousRead = GLSMFramebuffer.getReadFramebuffer();
         final int previousPack = GLStateManager.ctx().boundPixelPackBuffer;
-        final int framebuffer = GLSMFramebuffer.glGenFramebuffers();
+        if (reader == 0) reader = GLSMFramebuffer.glGenFramebuffers();
         BatchStateGuard.suspend();
         try {
-            GLSMFramebuffer.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, framebuffer);
-            GLSMFramebuffer.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, atlas.getGlTextureId(), 0);
+            GLSMFramebuffer.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, reader);
+            GLSMFramebuffer.attachTextureForReading(GL30.GL_COLOR_ATTACHMENT0, atlas.getGlTextureId());
+            if (GLSMFramebuffer.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                throw new IllegalStateException("the atlas cannot be read");
+            }
             GLSMBuffers.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
             GLSMTextures.forcePixelPackState(PixelStoreState.DEFAULT);
             GLSMFramebuffer.glReadPixels(sprite.getOriginX(), sprite.getOriginY(), size, size, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, bytes);
@@ -153,7 +157,6 @@ public final class IconSheet {
             GLSMTextures.restorePixelPackState(PixelStoreState.DEFAULT);
             GLSMBuffers.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, previousPack);
             GLSMFramebuffer.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previousRead);
-            GLSMFramebuffer.glDeleteFramebuffers(framebuffer);
             BatchStateGuard.resume();
         }
         final int[] out = new int[size * size];

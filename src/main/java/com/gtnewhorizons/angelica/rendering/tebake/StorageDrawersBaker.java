@@ -3,6 +3,8 @@ package com.gtnewhorizons.angelica.rendering.tebake;
 import com.gtnewhorizons.angelica.AngelicaMod;
 import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -21,7 +23,8 @@ public final class StorageDrawersBaker {
     private static Class<?> drawersBlock;
     private static MethodHandle count, enabled, drawer, direction, rotation, shrouded, sealed, quantified, statusLevel;
     private static MethodHandle prototype, extendedData, storedStackSize, remainingCapacity, storedCount, maxCapacity;
-    private static MethodHandle halfDepth, trimDepth, barSteps, labelHandlers, fancy;
+    private static MethodHandle halfDepth, trimDepth, barSteps, labelHandlers, fancy, showsBars;
+    private static Object settings;
 
     private StorageDrawersBaker() {}
 
@@ -59,7 +62,12 @@ public final class StorageDrawersBaker {
             final Class<?> renderer = Class.forName(PKG + "client.renderer.TileEntityDrawersRenderer");
             renderer.getDeclaredMethod("renderFastItem", ItemStack.class, tile, int.class, ForgeDirection.class, float.class, float.class);
             renderer.getDeclaredMethod("drawDrawerTexts", tile, int.class, ForgeDirection.class, float.class, float.class);
-            tile.getDeclaredMethod("clientUpdateCount", int.class, int.class);
+            CallSites.require(tile.getName(), "clientUpdateCount", "func_147479_m");
+            CallSites.require(tile.getName(), "onDataPacket", "func_147479_m");
+            CallSites.require(tile.getName() + "Comp", "clientUpdateCount", "func_147479_m");
+            CallSites.require(drawersBlock.getName(), List.of("onBlockActivated", "func_149727_a"), List.of("markBlockForUpdate", "func_147471_g"));
+            settings = config.getClass().getField("cache").get(config);
+            showsBars = lookup.unreflectGetter(settings.getClass().getField("enableIndicatorUpgrades"));
             ready = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             failed = true;
@@ -145,7 +153,7 @@ public final class StorageDrawersBaker {
                 for (int i = 1; i < 3; i++) out = out << 1 | ((boolean) enabled.invoke(te, i) && (int) storedStackSize.invoke(drawer.invoke(te, i)) > 0 ? 1 : 0);
                 return level == 0 ? out : out << 3 | compactingFront(drawer.invoke(te, 0), level);
             }
-            if (level == 0) return out;
+            if (level == 0 || !(boolean) showsBars.invoke(settings)) return out;
             final Block block = te.getWorldObj().getBlock(te.xCoord, te.yCoord, te.zCoord);
             if (!drawersBlock.isInstance(block)) return UNKNOWN_FILL;
             final int steps = Math.min((int) barSteps.invoke(block), 1000);
@@ -155,6 +163,18 @@ public final class StorageDrawersBaker {
             TeBaking.warnOnce("Storage Drawers", t);
             return UNKNOWN_FILL;
         }
+    }
+
+    /**
+     * What a drawer's description packet says apart from its amounts. Everything else the block shows (trim, lock,
+     * upgrades, tape, items) is in there, so two packets alike in this and in {@link #visibleFill} look the same.
+     */
+    public static NBTTagCompound withoutAmounts(NBTTagCompound tag) {
+        final NBTTagCompound out = (NBTTagCompound) tag.copy();
+        out.removeTag("Count");
+        final NBTTagList slots = out.getTagList("Slots", 10);
+        for (int i = 0; i < slots.tagCount(); i++) slots.getCompoundTagAt(i).removeTag("Count");
+        return out;
     }
 
     /** Differs from every known fill, and callers treat it as visible. */

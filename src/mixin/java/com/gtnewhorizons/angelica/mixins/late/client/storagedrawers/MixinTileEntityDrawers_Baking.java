@@ -5,6 +5,9 @@ import com.gtnewhorizons.angelica.rendering.tebake.BakedTileEntity;
 import com.gtnewhorizons.angelica.rendering.tebake.StorageDrawersBaker;
 import com.gtnewhorizons.angelica.rendering.tebake.TeBaking;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
@@ -35,6 +38,21 @@ public abstract class MixinTileEntityDrawers_Baking implements BakedTileEntity {
     @WrapWithCondition(method = "clientUpdateCount(II)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;func_147479_m(III)V"))
     private boolean angelica$onlyWhenVisible(World world, int x, int y, int z) {
         return TeBaking.fillLooksDifferent((TileEntity) (Object) this, angelica$fillBefore);
+    }
+
+    @Unique
+    private NBTTagCompound angelica$lastPacket;
+
+    @Inject(method = "onDataPacket", at = @At("HEAD"))
+    private void angelica$rememberFillBeforePacket(CallbackInfo ci) {
+        angelica$fillBefore = TeBaking.fillBefore((TileEntity) (Object) this);
+    }
+
+    @WrapWithCondition(method = "onDataPacket", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/World;func_147479_m(III)V"))
+    private boolean angelica$onlyWhenPacketIsVisible(World world, int x, int y, int z, @Local(argsOnly = true) S35PacketUpdateTileEntity packet) {
+        final NBTTagCompound last = angelica$lastPacket;
+        angelica$lastPacket = TeBaking.bakesStorage() ? StorageDrawersBaker.withoutAmounts(packet.func_148857_g()) : null;
+        return TeBaking.packetLooksDifferent((TileEntity) (Object) this, last, angelica$lastPacket, angelica$fillBefore);
     }
 
     @Override
