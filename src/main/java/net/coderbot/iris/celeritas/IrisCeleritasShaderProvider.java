@@ -60,6 +60,11 @@ public class IrisCeleritasShaderProvider implements IrisShaderProvider {
     }
 
     @Override
+    public boolean cutoutCoversSolidTargets() {
+        return overrides.cutoutCoversSolidTargets();
+    }
+
+    @Override
     public ChunkVertexType getVertexType(ChunkVertexType defaultType) {
         if (isShadersEnabled() && BlockRenderingSettings.INSTANCE.shouldUseExtendedVertexFormat()) {
             return TerrainVertexFormats.forShaders();

@@ -147,6 +147,7 @@ class TerrainPrepassPackSurveyTest {
         final String base = name + "." + layer;
         write(out.resolve(base + ".vert"), vertex);
         write(out.resolve(base + ".orig.frag"), fragment);
+        if (result.vertex() != null) write(out.resolve(base + ".prepass.vert"), result.vertex());
         if (patched.get(PatchShaderType.GEOMETRY) != null) write(out.resolve(base + ".geom"), patched.get(PatchShaderType.GEOMETRY));
         if (result.fragment() != null) write(out.resolve(base + ".prepass.frag"), result.fragment());
         final String own = fragment.contains("nhTerrainPrepass") ? " [has its own prepass uniform]" : "";

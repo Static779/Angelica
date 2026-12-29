@@ -46,7 +46,7 @@ class TerrainPrepassInjectorTest {
         final String main = out.substring(out.indexOf("void main()"));
         assertTrue(main.startsWith("void main() {\nif (angelica_terrainPrepass == 1) { angelica_dp_main(); return; }\n"), main);
         assertTrue(main.contains(body), "the pack's main is unchanged");
-        final String copy = out.substring(out.indexOf("void angelica_dp_main()"), out.indexOf("void main()"));
+        final String copy = out.substring(out.indexOf("void angelica_dp_main() {"));
         assertTrue(copy.contains("vec4 angelica_dp_iris_FragData0;"), "outputs are locals of the copy");
         assertTrue(copy.contains("if (!angelica_dpAlphaTestPass(angelica_dp_iris_FragData0.a)) discard;"), copy);
         assertFalse(copy.contains(" iris_FragData"), "the copy never touches a real output");
@@ -59,7 +59,7 @@ class TerrainPrepassInjectorTest {
         assertTrue(out.contains("void angelica_dp_outer(vec4 v) { angelica_dp_inner(v); }"), out);
         assertTrue(out.contains("angelica_dp_outer(vec4(plain()));"), out);
         assertFalse(out.contains("angelica_dp_plain"), "nothing else is copied");
-        final String copy = out.substring(out.indexOf("void angelica_dp_main()"));
+        final String copy = out.substring(out.indexOf("void angelica_dp_main() {"));
         assertFalse(copy.contains("vec4 angelica_dp_iris_FragData0;"), "the copied functions need the output as a global");
     }
 
@@ -77,6 +77,8 @@ class TerrainPrepassInjectorTest {
         "layout(std430, binding = 2) buffer Data { uint counts[]; };|counts[1]++;|storage buffer",
         "layout(std430, binding = 2) buffer Data { uint counts[]; };|atomicAdd(counts[0], 1u);|atomics",
         "layout(std430, binding = 2) buffer Data { uint counts[]; }; void put(inout uint x) { x = 2u; }|put(counts[0]);|storage buffer",
+        "layout(std430, binding = 2) buffer Data { float f; } data;|float x = modf(uv.x, data.f);|storage buffer",
+        "#define WRITE(c) imageStore(img, ivec2(0), c)||preprocessor",
         "|gl_FragDepth = 0.5;|gl_FragDepth",
         "uniform sampler2D depthtex0;|float d = texture(depthtex0, uv).r;|reads the depth buffer",
         "uniform sampler2D colortex6;|vec4 d = texture(colortex6, uv);|while drawing terrain into it",
@@ -97,6 +99,28 @@ class TerrainPrepassInjectorTest {
     })
     void acceptsWhatOnlyLooksRisky(String globals, String body) {
         assertNull(inject(globals, body == null ? "" : body).refusal());
+    }
+
+    @Test
+    void copiesSeeWhatThePackDeclaresAfterMain() {
+        final String source = "#version 430 core\nlayout (location = 0) out vec4 iris_FragData0;\n" + ALPHA_TEST
+            + "void late();\nvoid main() { late(); if (!iris_alphaTestPass(iris_FragData0.a)) discard; }\nconst vec4 value = vec4(1.0);\nvoid late() { iris_FragData0 = value; }\n";
+        final String out = TerrainPrepassInjector.inject(VERTEX, null, source, new int[] {0}).fragment();
+        assertTrue(out.indexOf("void angelica_dp_late() { angelica_dp_iris_FragData0 = value; }") > out.indexOf("const vec4 value"), out);
+    }
+
+    @Test
+    void vertexPositionIsInvariantOnce() {
+        final String once = TerrainPrepassInjector.inject(VERTEX, null, fragment("", ""), new int[] {0}).vertex();
+        assertTrue(once.startsWith("#version 330 core\ninvariant gl_Position;\nout vec2 uv;"), once);
+        assertEquals(once, TerrainPrepassInjector.inject(once, null, fragment("", ""), new int[] {0}).vertex());
+    }
+
+    @Test
+    void aPacksOwnPrepassIsCompiledOut() {
+        final String out = injected("uniform int nhTerrainPrepass;", "if (nhTerrainPrepass == 1) discard;");
+        assertTrue(out.contains("const int nhTerrainPrepass = 0;"), out);
+        assertFalse(out.contains("uniform int nhTerrainPrepass"), out);
     }
 
     @Test

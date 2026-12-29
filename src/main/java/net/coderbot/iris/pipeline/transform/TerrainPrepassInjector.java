@@ -1,5 +1,6 @@
 package net.coderbot.iris.pipeline.transform;
 
+import com.gtnewhorizons.angelica.rendering.celeritas.TerrainDepthPrepass;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
@@ -29,7 +30,11 @@ import java.util.Set;
  * {@code discard}s and Angelica's alpha test.
  *
  * <p>Both steps are one program with one vertex shader. That is what makes the second draw's depth test EQUAL safe:
- * positions come from the same machine code with the same uniforms, not from two compiles that may round differently.
+ * positions come from the same shader with the same uniforms, not from two compiles that may round differently. The
+ * vertex shader also gets {@code invariant gl_Position}, so the driver may not vary it between the two draws either.
+ *
+ * <p>A pack with its own hand-written prepass ({@code uniform int nhTerrainPrepass}) gets that fixed to 0 here, so its
+ * own path is compiled out and can't disagree with this one about which pixels are kept.
  *
  * <p>{@link #inject} refuses, with a reason, whenever drawing depth first could change the picture or could not help.
  */
@@ -56,10 +61,13 @@ public final class TerrainPrepassInjector {
     private static final Map<String, Integer> LEGACY_COLOR_SAMPLERS = Map.of(
         "gcolor", 0, "gdepth", 1, "gnormal", 2, "composite", 3, "gaux1", 4, "gaux2", 5, "gaux3", 6, "gaux4", 7);
 
-    /** @param fragment the new fragment source, or null when {@code refusal} says why there is none */
-    public record Result(@Nullable String fragment, @Nullable String refusal) {
+    /** GLSL's own functions that write through an argument. Those that write through an image or atomic are matched by name. */
+    private static final Set<String> BUILTINS_WITH_OUT_PARAMETERS = Set.of("modf", "frexp", "uaddCarry", "usubBorrow", "umulExtended", "imulExtended");
+
+    /** Either both sources, or only a reason why there are none. */
+    public record Result(@Nullable String vertex, @Nullable String fragment, @Nullable String refusal) {
         static Result refuse(String why) {
-            return new Result(null, why);
+            return new Result(null, null, why);
         }
     }
 
@@ -68,6 +76,8 @@ public final class TerrainPrepassInjector {
     public static Result inject(@Nullable String vertex, @Nullable String geometry, @Nullable String fragment, int[] drawBuffers) {
         if (vertex == null || fragment == null) return Result.refuse("the pack has no terrain program for this layer");
         if (geometry != null) return Result.refuse("the pack's terrain uses a geometry shader");
+
+        if (hidesCode(vertex, false) || hidesCode(fragment, true)) return Result.refuse("the pack's terrain shader still has preprocessor code that can't be checked");
 
         final Stage vsh = new Stage(vertex);
         final String vertexProblem = vsh.sideEffect("vertex");
@@ -85,7 +95,23 @@ public final class TerrainPrepassInjector {
         final String fragmentRead = fsh.liveTargetRead(drawBuffers);
         if (fragmentRead != null) return Result.refuse(fragmentRead);
 
-        return new Result(fsh.withDepthPath(), null);
+        return new Result(vsh.withInvariantPosition(), fsh.withDepthPath(), null);
+    }
+
+    /**
+     * Packs arrive preprocessed, so macros and conditions are only expected in the vertex shader, from Angelica's own
+     * vertex header. Text after one is invisible to the parser. Characters outside the basic plane would shift offsets.
+     */
+    private static boolean hidesCode(String source, boolean anyDirective) {
+        for (int i = 0; i < source.length(); i++) {
+            if (Character.isSurrogate(source.charAt(i))) return true;
+        }
+        for (final String line : source.split("\\R")) {
+            final String text = line.trim().replaceFirst("^#\\s+", "#");
+            if (!text.startsWith("#define") && !text.startsWith("#if") && !text.startsWith("#el")) continue;
+            if (anyDirective || text.contains("image") || text.contains("atomic")) return true;
+        }
+        return false;
     }
 
     private record Output(String type, String array) {}
@@ -95,11 +121,14 @@ public final class TerrainPrepassInjector {
         private final Map<String, List<GLSLParser.Function_definitionContext>> functions = new LinkedHashMap<>();
         private final Map<String, Output> outputs = new LinkedHashMap<>();
         private final Set<String> writableBufferNames = new HashSet<>();
-        private final Set<String> functionsWithOutParameters = new HashSet<>();
+        private final Set<String> functionsWithOutParameters = new HashSet<>(BUILTINS_WITH_OUT_PARAMETERS);
         private final Set<String> reachable = new LinkedHashSet<>();
         private final Set<String> reachableTokens = new HashSet<>();
         private final List<ParseTree> reachableTrees = new ArrayList<>();
         private boolean earlyFragmentTests;
+        private boolean declaresInvariantPosition;
+        private @Nullable GLSLParser.External_declarationContext ownPrepassUniform;
+        private int firstDeclaration = -1;
         private @Nullable GLSLParser.Function_definitionContext main;
 
         Stage(String source) {
@@ -107,6 +136,10 @@ public final class TerrainPrepassInjector {
             final GLSLParser.Translation_unitContext tree = ShaderParser.parseShader(source).full();
             final List<ParseTree> globals = new ArrayList<>();
             for (final var external : tree.external_declaration()) {
+                if (firstDeclaration < 0) firstDeclaration = start(external);
+                final String compact = external.getText();
+                if (compact.equals("invariantgl_Position;")) declaresInvariantPosition = true;
+                if (compact.equals("uniformint" + TerrainDepthPrepass.UNIFORM + ";")) ownPrepassUniform = external;
                 final var function = external.function_definition();
                 if (function != null) {
                     final String name = function.function_prototype().IDENTIFIER().getText();
@@ -231,6 +264,11 @@ public final class TerrainPrepassInjector {
             return number;
         }
 
+        String withInvariantPosition() {
+            if (declaresInvariantPosition) return source;
+            return source.substring(0, firstDeclaration) + "invariant gl_Position;\n" + source.substring(firstDeclaration);
+        }
+
         String withDepthPath() {
             // Functions that touch an output, directly or through a call, need a copy as well.
             final Set<String> copied = new LinkedHashSet<>();
@@ -256,26 +294,31 @@ public final class TerrainPrepassInjector {
             final StringBuilder outputDeclarations = new StringBuilder();
             outputs.forEach((name, output) -> outputDeclarations.append(output.type).append(' ').append(COPY_PREFIX).append(name).append(output.array).append("; "));
 
-            final StringBuilder added = new StringBuilder();
-            added.append("uniform int ").append(UNIFORM).append(";\n");
-            if (functions.containsKey(ALPHA_TEST)) added.append(DEPTH_ALPHA_FUNCTION);
-            if (!copied.isEmpty()) added.append(outputDeclarations).append('\n');
+            // The copies go last, where everything the pack declares anywhere in the file is known.
+            final StringBuilder copies = new StringBuilder("\n");
+            if (functions.containsKey(ALPHA_TEST)) copies.append(DEPTH_ALPHA_FUNCTION);
+            if (!copied.isEmpty()) copies.append(outputDeclarations).append('\n');
             for (final String name : copied) {
-                for (final var function : functions.get(name)) added.append(copy(function.function_prototype(), renamed)).append(";\n");
+                for (final var function : functions.get(name)) copies.append(copy(function.function_prototype(), renamed)).append(";\n");
             }
             for (final String name : copied) {
-                for (final var function : functions.get(name)) added.append(copy(function, renamed)).append('\n');
+                for (final var function : functions.get(name)) copies.append(copy(function, renamed)).append('\n');
             }
-            added.append("void ").append(COPY_PREFIX).append("main() {\n");
-            if (copied.isEmpty()) added.append(outputDeclarations).append('\n');
+            copies.append("void ").append(COPY_PREFIX).append("main() {\n");
+            if (copied.isEmpty()) copies.append(outputDeclarations).append('\n');
             final var body = main.compound_statement_no_new_scope();
             final int bodyStart = start(body);
-            added.append(copy(body, renamed), 1, copy(body, renamed).length()).append('\n');
+            copies.append(copy(body, renamed).substring(1)).append('\n');
 
-            return source.substring(0, start(main)) + added
+            final String withCall = source.substring(0, start(main))
+                + "uniform int " + UNIFORM + ";\nvoid " + COPY_PREFIX + "main();\n"
                 + source.substring(start(main), bodyStart + 1)
                 + "\nif (" + UNIFORM + " == 1) { " + COPY_PREFIX + "main(); return; }\n"
-                + source.substring(bodyStart + 1);
+                + source.substring(bodyStart + 1) + copies;
+            if (ownPrepassUniform == null) return withCall;
+            // Declared before main uses it, so its offsets still hold in the new text.
+            return withCall.substring(0, start(ownPrepassUniform)) + "const int " + TerrainDepthPrepass.UNIFORM + " = 0;"
+                + withCall.substring(ownPrepassUniform.getStop().getStopIndex() + 1);
         }
 
         private String copy(ParserRuleContext tree, Set<String> renamed) {

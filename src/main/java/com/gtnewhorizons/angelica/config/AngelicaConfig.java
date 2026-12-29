@@ -483,7 +483,7 @@ public class AngelicaConfig {
         "Terrain depth prepass for any shader pack: Angelica adds the depth-only step to the pack's terrain shader itself.",
         "Terrain is drawn as depth first (all opaque layers), then lit once per visible pixel. A pack where that could",
         "change the picture is drawn the normal way; logs/angelica-terrain-prepass.log says why, and logs the GPU time of",
-        "each step every ten seconds. Also covers packs with their own support. Switches live, no restart."
+        "each step every ten seconds. Takes the place of a pack's own support while it is on. Switches live, no restart."
     })
     @Config.DefaultBoolean(false)
     public static boolean terrainDepthPrepassAuto;

@@ -31,6 +31,11 @@ public interface IrisShaderProvider {
         return null;
     }
 
+    /** Whether the cutout layer writes every colour target the solid layer writes, so solid blocks hidden behind it can go unlit. */
+    default boolean cutoutCoversSolidTargets() {
+        return false;
+    }
+
     ChunkVertexType getVertexType(ChunkVertexType defaultType);
 
     void setRenderPassConfiguration(RenderPassConfiguration<?> configuration);

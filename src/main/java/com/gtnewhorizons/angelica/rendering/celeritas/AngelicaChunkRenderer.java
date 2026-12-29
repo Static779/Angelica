@@ -365,7 +365,8 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
 
         final TerrainRenderPass cutout = AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS;
         if (AngelicaConfig.terrainDepthPrepassAuto && renderPass == AngelicaRenderPassConfiguration.SOLID_PASS
-            && renderLists.hasPass(cutout) && depthPrepassBlocker(cutout) == null) {
+            && renderLists.hasPass(cutout) && depthPrepassBlocker(cutout) == null
+            && IrisShaderProviderHolder.getProvider().cutoutCoversSolidTargets()) {
             // Packs can read the render stage, and NH Upscale picks its shading rate by it, so each draw gets its own.
             setTerrainPhase(WorldRenderingPhase.TERRAIN_CUTOUT_MIPPED);
             drawPhase(TerrainDepthPrepass.DEPTH_ONLY, matrices, commandList, renderLists, cutout, occlusionCamera, camera);
@@ -389,12 +390,14 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
         if (pipeline != null) pipeline.setPhase(phase);
     }
 
-    /** The program for a prepass draw: the pack's own when it supports the prepass by hand, else the one Angelica extended. */
+    /** The program for a prepass draw: the one Angelica extended when the automatic prepass has one, else the pack's own. */
     private static GlProgram<ChunkShaderInterface> depthPrepassProgram(IrisShaderProvider provider, TerrainRenderPass pass, GlProgram<ChunkShaderInterface> packProgram) {
-        if (supportsDepthPrepass(packProgram)) return packProgram;
-        final GlProgram<ChunkShaderInterface> extended = provider.getDepthPrepassOverride(pass);
-        if (extended == null) throw new IllegalStateException("Depth prepass phase set for a layer that has no prepass program: " + pass.name());
-        return extended;
+        if (AngelicaConfig.terrainDepthPrepassAuto) {
+            final GlProgram<ChunkShaderInterface> extended = provider.getDepthPrepassOverride(pass);
+            if (extended != null) return extended;
+        }
+        if (!supportsDepthPrepass(packProgram)) throw new IllegalStateException("Depth prepass phase set for a layer that has no prepass program: " + pass.name());
+        return packProgram;
     }
 
     private static boolean supportsDepthPrepass(GlProgram<ChunkShaderInterface> program) {
@@ -412,16 +415,16 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
         final GlProgram<ChunkShaderInterface> packProgram = provider.getShaderOverride(renderPass);
         if (packProgram == null) return "shader pack has no terrain program for this layer";
         if (culler != null && culler.isComputeActiveThisPass()) return "GPU compute culling is drawing this layer";
-        if (supportsDepthPrepass(packProgram)) return null;
 
-        if (!AngelicaConfig.terrainDepthPrepassAuto) {
-            return "shader pack does not declare uniform int " + TerrainDepthPrepass.UNIFORM
-                + " (turn its Terrain Depth Prepass Support option on, or use Terrain Depth Prepass (Any Pack))";
+        final boolean packSupport = AngelicaConfig.terrainDepthPrepass && supportsDepthPrepass(packProgram);
+        if (AngelicaConfig.terrainDepthPrepassAuto) {
+            final GlProgram<ChunkShaderInterface> extended = provider.getDepthPrepassOverride(renderPass);
+            if (extended == null) return packSupport ? null : provider.getDepthPrepassRefusal(renderPass);
+            if (extended.getInterface() instanceof IrisCeleritasChunkShaderInterface iris && iris.blendsTerrain()) return "terrain is drawn with blending on";
+            return null;
         }
-        final GlProgram<ChunkShaderInterface> extended = provider.getDepthPrepassOverride(renderPass);
-        if (extended == null) return provider.getDepthPrepassRefusal(renderPass);
-        if (extended.getInterface() instanceof IrisCeleritasChunkShaderInterface iris && iris.blendsTerrain()) return "terrain is drawn with blending on";
-        return null;
+        return packSupport ? null : "shader pack does not declare uniform int " + TerrainDepthPrepass.UNIFORM
+            + " (turn its Terrain Depth Prepass Support option on, or use Terrain Depth Prepass (Any Pack))";
     }
 
     @Override

@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public class IrisCeleritasChunkProgramOverrides {
     private final EnumMap<IrisTerrainPass, GlProgram<ChunkShaderInterface>> programs = new EnumMap<>(IrisTerrainPass.class);
@@ -40,10 +42,7 @@ public class IrisCeleritasChunkProgramOverrides {
     private int versionCounterForShaderReload = -1;
 
     @Nullable
-    private GlShader createVertexShader(IrisTerrainPass pass, CeleritasTerrainPipeline pipeline) {
-        final CeleritasTerrainPipeline.PassInfo info = pipeline.getPassInfo(pass);
-        final Optional<String> source = info.sources().get(PatchShaderType.VERTEX);
-
+    private GlShader createVertexShader(IrisTerrainPass pass, Optional<String> source) {
         return source.map(s -> new GlShader(ShaderType.VERTEX,
             "iris:celeritas-terrain-" + pass.toString().toLowerCase(Locale.ROOT) + ".vsh", s))
             .orElse(null);
@@ -68,9 +67,9 @@ public class IrisCeleritasChunkProgramOverrides {
     }
 
     @Nullable
-    private static ProgramBinaryCache.Key cacheKey(CeleritasTerrainPipeline.PassInfo passInfo, Optional<String> fragmentSource, ChunkVertexType vertexType) {
+    private static ProgramBinaryCache.Key cacheKey(CeleritasTerrainPipeline.PassInfo passInfo, Optional<String> vertexSource, Optional<String> fragmentSource, ChunkVertexType vertexType) {
         if (!ProgramBinaryCache.isEnabled()) return null;
-        final String vertex = passInfo.sources().get(PatchShaderType.VERTEX).orElse(null);
+        final String vertex = vertexSource.orElse(null);
         final String geometry = passInfo.sources().get(PatchShaderType.GEOMETRY).orElse(null);
         final String fragment = fragmentSource.orElse(null);
         if (vertex == null || fragment == null) return null;
@@ -94,11 +93,13 @@ public class IrisCeleritasChunkProgramOverrides {
 
     @Nullable
     private GlProgram<ChunkShaderInterface> createShader(IrisTerrainPass pass, CeleritasTerrainPipeline pipeline, ChunkVertexType vertexType) {
-        return createShader("iris:celeritas-chunk-" + pass.getName(), pass, pipeline, vertexType, pipeline.getPassInfo(pass).sources().get(PatchShaderType.FRAGMENT));
+        final var sources = pipeline.getPassInfo(pass).sources();
+        return createShader("iris:celeritas-chunk-" + pass.getName(), pass, pipeline, vertexType, sources.get(PatchShaderType.VERTEX), sources.get(PatchShaderType.FRAGMENT));
     }
 
     @Nullable
-    private GlProgram<ChunkShaderInterface> createShader(String name, IrisTerrainPass pass, CeleritasTerrainPipeline pipeline, ChunkVertexType vertexType, Optional<String> fragmentSource) {
+    private GlProgram<ChunkShaderInterface> createShader(String name, IrisTerrainPass pass, CeleritasTerrainPipeline pipeline, ChunkVertexType vertexType,
+                                                         Optional<String> vertexSource, Optional<String> fragmentSource) {
         final VertexFetchMode fetchMode = VertexFetchMode.select(vertexType.getLayout());
         final CeleritasTerrainPipeline.PassInfo passInfo = pipeline.getPassInfo(pass);
         final BlendModeOverride blendOverride = passInfo.blendModeOverride();
@@ -113,7 +114,7 @@ public class IrisCeleritasChunkProgramOverrides {
             }
         };
 
-        final ProgramBinaryCache.Key cacheKey = cacheKey(passInfo, fragmentSource, vertexType);
+        final ProgramBinaryCache.Key cacheKey = cacheKey(passInfo, vertexSource, fragmentSource, vertexType);
         if (cacheKey != null) {
             final int saved = ProgramBinaryCache.load(cacheKey);
             if (saved != 0) {
@@ -122,18 +123,15 @@ public class IrisCeleritasChunkProgramOverrides {
             }
         }
 
-        final GlShader vertShader = createVertexShader(pass, pipeline);
-        final GlShader geomShader = createGeometryShader(pass, pipeline);
-        final GlShader fragShader = createFragmentShader(pass, fragmentSource);
-
-        if (vertShader == null || fragShader == null) {
-            if (vertShader != null) vertShader.delete();
-            if (geomShader != null) geomShader.delete();
-            if (fragShader != null) fragShader.delete();
-            return null;
-        }
-
+        GlShader vertShader = null;
+        GlShader geomShader = null;
+        GlShader fragShader = null;
         try {
+            vertShader = createVertexShader(pass, vertexSource);
+            geomShader = createGeometryShader(pass, pipeline);
+            fragShader = createFragmentShader(pass, fragmentSource);
+            if (vertShader == null || fragShader == null) return null;
+
             final GlProgram.Builder builder = GlProgram.builder(name);
 
             builder.attachShader(vertShader);
@@ -152,9 +150,9 @@ public class IrisCeleritasChunkProgramOverrides {
             }
             return program;
         } finally {
-            vertShader.delete();
+            if (vertShader != null) vertShader.delete();
             if (geomShader != null) geomShader.delete();
-            fragShader.delete();
+            if (fragShader != null) fragShader.delete();
         }
     }
 
@@ -178,6 +176,11 @@ public class IrisCeleritasChunkProgramOverrides {
 
     public void createShaders(CeleritasTerrainPipeline pipeline, ChunkVertexType vertexType) {
         createShaders(pipeline, pass -> createShader(pass, pipeline, vertexType));
+        if (AngelicaConfig.terrainDepthPrepassAuto) {
+            for (final IrisTerrainPass pass : new IrisTerrainPass[] {IrisTerrainPass.GBUFFER_SOLID, IrisTerrainPass.GBUFFER_CUTOUT}) {
+                depthPrepassPrograms.put(pass, buildDepthPrepass(pass, pipeline, vertexType));
+            }
+        }
     }
 
     private void createShaders(CeleritasTerrainPipeline pipeline, Function<IrisTerrainPass, GlProgram<ChunkShaderInterface>> create) {
@@ -239,14 +242,24 @@ public class IrisCeleritasChunkProgramOverrides {
 
     private DepthPrepassProgram depthPrepass(IrisTerrainPass pass, RenderPassConfiguration<?> configuration) {
         return depthPrepassPrograms.computeIfAbsent(pass, p -> {
-            final DepthPrepassProgram built = buildDepthPrepass(p, configuration);
+            final DepthPrepassProgram built = buildDepthPrepass(p, currentTerrainPipeline(), p.toTerrainPass(configuration).vertexType());
             TerrainDepthPrepass.logBuilt(p.getName(), built.refusal());
             return built;
         });
     }
 
-    private DepthPrepassProgram buildDepthPrepass(IrisTerrainPass pass, RenderPassConfiguration<?> configuration) {
+    /**
+     * Whether every colour target the solid layer writes is also written by the cutout layer. Only then can hidden
+     * solid blocks go unlit: a target that leaves don't write keeps the value of the block behind them.
+     */
+    public boolean cutoutCoversSolidTargets() {
         final CeleritasTerrainPipeline pipeline = currentTerrainPipeline();
+        if (pipeline == null) return false;
+        return IntStream.of(pipeline.getPassInfo(IrisTerrainPass.GBUFFER_CUTOUT).drawBuffers()).boxed().collect(Collectors.toSet())
+            .containsAll(IntStream.of(pipeline.getPassInfo(IrisTerrainPass.GBUFFER_SOLID).drawBuffers()).boxed().collect(Collectors.toSet()));
+    }
+
+    private DepthPrepassProgram buildDepthPrepass(IrisTerrainPass pass, @Nullable CeleritasTerrainPipeline pipeline, ChunkVertexType vertexType) {
         if (pipeline == null) return DepthPrepassProgram.refused("the pack has no terrain pipeline");
         if (BackendManager.RENDER_BACKEND.isSDLGPU()) return DepthPrepassProgram.refused("only the OpenGL backend is supported");
         try {
@@ -256,8 +269,8 @@ public class IrisCeleritasChunkProgramOverrides {
                 info.sources().get(PatchShaderType.FRAGMENT).orElse(null), info.drawBuffers());
             if (result.fragment() == null) return DepthPrepassProgram.refused(result.refusal());
 
-            final GlProgram<ChunkShaderInterface> program = createShader("iris:celeritas-chunk-" + pass.getName() + "-prepass", pass, pipeline,
-                pass.toTerrainPass(configuration).vertexType(), Optional.of(result.fragment()));
+            final GlProgram<ChunkShaderInterface> program = createShader("iris:celeritas-chunk-" + pass.getName() + "-prepass", pass, pipeline, vertexType,
+                Optional.of(result.vertex()), Optional.of(result.fragment()));
             return program == null ? DepthPrepassProgram.refused("the pack has no terrain program for this layer") : new DepthPrepassProgram(program, null);
         } catch (RuntimeException e) {
             // The pack's own program is still there and draws the layer the normal way.

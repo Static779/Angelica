@@ -120,12 +120,14 @@ public final class TerrainDepthPrepass {
     // ---- GPU time of each step ----
 
     /** Timestamps, not GL_TIME_ELAPSED: those can't nest, and NH Upscale times the same draws. */
-    private record Span(int phase, int startQuery, int endQuery) {}
+    private record Span(int window, int phase, int startQuery, int endQuery) {}
 
     private static final int MAX_PENDING_SPANS = 64;
     private static final ArrayDeque<Span> pendingSpans = new ArrayDeque<>();
     private static final ArrayDeque<Integer> freeQueries = new ArrayDeque<>();
     private static final long[] phaseNanos = new long[3];
+    private static int window;
+    private static long cpuNanos, cpuStart;
     private static @Nullable Span openSpan;
     private static int timedFrames;
     private static int lastTimedFrame = -1;
@@ -138,18 +140,20 @@ public final class TerrainDepthPrepass {
     static void beginTimer() {
         collectTimers();
         openSpan = null;
+        cpuStart = System.nanoTime();
         if (pendingSpans.size() >= MAX_PENDING_SPANS) return;
         final int frame = SystemTimeUniforms.COUNTER.getAsInt();
         if (frame != lastTimedFrame) {
             lastTimedFrame = frame;
             timedFrames++;
         }
-        openSpan = new Span(phase, query(), query());
+        openSpan = new Span(window, phase, query(), query());
         GLSMQueries.glQueryCounter(openSpan.startQuery, GL33.GL_TIMESTAMP);
     }
 
     static void endTimer() {
         if (openSpan == null) return;
+        cpuNanos += System.nanoTime() - cpuStart;
         GLSMQueries.glQueryCounter(openSpan.endQuery, GL33.GL_TIMESTAMP);
         pendingSpans.add(openSpan);
         openSpan = null;
@@ -159,8 +163,11 @@ public final class TerrainDepthPrepass {
         Span span;
         while ((span = pendingSpans.peek()) != null && GLSMQueries.glGetQueryObjecti(span.endQuery, GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
             pendingSpans.poll();
-            phaseNanos[span.phase] += GLSMQueries.glGetQueryObjectui64(span.endQuery, GL15.GL_QUERY_RESULT)
-                - GLSMQueries.glGetQueryObjectui64(span.startQuery, GL15.GL_QUERY_RESULT);
+            // Frames still in flight when the state changed belong to neither window.
+            if (span.window == window) {
+                phaseNanos[span.phase] += GLSMQueries.glGetQueryObjectui64(span.endQuery, GL15.GL_QUERY_RESULT)
+                    - GLSMQueries.glGetQueryObjectui64(span.startQuery, GL15.GL_QUERY_RESULT);
+            }
             freeQueries.add(span.startQuery);
             freeQueries.add(span.endQuery);
         }
@@ -170,8 +177,8 @@ public final class TerrainDepthPrepass {
         if (timedFrames == 0) return "";
         final double frames = timedFrames * 1e6;
         final double plain = phaseNanos[OFF] / frames, depth = phaseNanos[DEPTH_ONLY] / frames, color = phaseNanos[COLOR] / frames;
-        return String.format("; GPU per frame: depth step %.2f ms, lighting %.2f ms, drawn normally %.2f ms, total %.2f ms (%d frames)",
-            depth, color, plain, depth + color + plain, timedFrames);
+        return String.format("; GPU per frame: depth step %.2f ms, lighting %.2f ms, drawn normally %.2f ms, total %.2f ms; CPU per frame %.2f ms (%d frames)",
+            depth, color, plain, depth + color + plain, cpuNanos / frames, timedFrames);
     }
 
     // ---- dedicated log ----
@@ -197,7 +204,7 @@ public final class TerrainDepthPrepass {
      * @param why short reason when the layer is drawn without the prepass, null when it is drawn with it
      */
     static void record(String layer, @Nullable String why) {
-        final String state = why == null ? "ON" : "OFF (" + why + ")";
+        final String state = why != null ? "OFF (" + why + ")" : AngelicaConfig.terrainDepthPrepassAuto ? "ON (automatic)" : "ON (the pack's own path)";
         if (!state.equals(lastStates.put(layer, state))) {
             flushWindow(); // so no summary mixes two states
             write("Terrain depth prepass " + state + " [layer " + layer + "]");
@@ -214,6 +221,8 @@ public final class TerrainDepthPrepass {
         }
         prepassDraws = plainDraws = timedFrames = 0;
         java.util.Arrays.fill(phaseNanos, 0L);
+        cpuNanos = 0L;
+        window++;
         windowStart = now;
     }
 
