@@ -173,7 +173,14 @@ public final class StorageDrawersBaker {
         final NBTTagCompound out = (NBTTagCompound) tag.copy();
         out.removeTag("Count");
         final NBTTagList slots = out.getTagList("Slots", 10);
-        for (int i = 0; i < slots.tagCount(); i++) slots.getCompoundTagAt(i).removeTag("Count");
+        for (int i = 0; i < slots.tagCount(); i++) {
+            final NBTTagCompound slot = slots.getCompoundTagAt(i);
+            slot.removeTag("Count");
+            // The server can keep the size of the stack that was put in, the client always has 1.
+            if (slot.hasKey("ItemStack", 10)) slot.getCompoundTag("ItemStack").removeTag("Count");
+        }
+        // Once unlocked, the server says "locked by nothing" where the client says nothing.
+        if (out.getByte("Lock") == 0) out.removeTag("Lock");
         return out;
     }
 

@@ -19,7 +19,9 @@ import org.lwjgl.opengl.GL30;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A texture of finished item pictures, one tile per different item, or one for each different side of a block: all
@@ -46,6 +48,8 @@ public final class IconSheet {
     private static int texture, reader;
     private static final List<Shelf> shelves = new ArrayList<>();
     private static int shelvesEnd;
+    /** Where each picture is, by what it is made of. Many blocks and items share one. */
+    private static final Map<List<BakedIcon.Layer>, float[]> tiles = new HashMap<>();
 
     private IconSheet() {}
 
@@ -57,6 +61,7 @@ public final class IconSheet {
     /** Forgets every tile. Only for when no mesh using one will be drawn again. */
     static void clear() {
         shelves.clear();
+        tiles.clear();
         shelvesEnd = 0;
     }
 
@@ -65,33 +70,29 @@ public final class IconSheet {
         final BakedIcon.Layer[] layers = icon.layers();
         if (layers.length == 0) return icon;
         final float[] uv = new float[icon.cube() ? layers.length * 4 : 4];
-        if (!icon.cube()) {
-            final String problem = placePicture(layers, uv, 0);
-            return problem == null ? icon.placed(uv) : BakedIcon.refused(problem);
-        }
-        for (int i = 0; i < layers.length; i++) {
-            int same = 0;
-            while (!layers[same].equals(layers[i])) same++;
-            if (same < i) {
-                System.arraycopy(uv, same * 4, uv, i * 4, 4);
-                continue;
-            }
-            final String problem = placePicture(new BakedIcon.Layer[] {layers[i]}, uv, i * 4);
+        for (int i = 0; i * 4 < uv.length; i++) {
+            final String problem = placePicture(icon.cube() ? List.of(layers[i]) : List.of(layers), uv, i * 4);
             if (problem != null) return BakedIcon.refused(problem);
         }
         return icon.placed(uv);
     }
 
     /** @return what is wrong with it, or null */
-    private static String placePicture(BakedIcon.Layer[] layers, float[] uv, int to) {
-        final int[][] pixels = new int[layers.length][];
-        final int[] widths = new int[layers.length], tints = new int[layers.length];
-        for (int i = 0; i < layers.length; i++) {
-            final TextureAtlasSprite sprite = layers[i].sprite();
+    private static String placePicture(List<BakedIcon.Layer> layers, float[] uv, int to) {
+        final float[] known = tiles.get(layers);
+        if (known != null) {
+            System.arraycopy(known, 0, uv, to, 4);
+            return null;
+        }
+        final int count = layers.size();
+        final int[][] pixels = new int[count][];
+        final int[] widths = new int[count], tints = new int[count];
+        for (int i = 0; i < count; i++) {
+            final TextureAtlasSprite sprite = layers.get(i).sprite();
             if (sprite.getIconWidth() != sprite.getIconHeight()) return "its picture is not square";
             widths[i] = sprite.getIconWidth();
-            tints[i] = layers[i].rgb();
-            pixels[i] = read(sprite, layers[i].itemsAtlas());
+            tints[i] = layers.get(i).rgb();
+            pixels[i] = read(sprite, layers.get(i).itemsAtlas());
         }
         int size = 0;
         for (int w : widths) size = Math.max(size, w);
@@ -101,10 +102,10 @@ public final class IconSheet {
         final int[] at = allocate(size + 2);
         if (at == null) return "no room left for more pictures";
         upload(picture, size, at[0], at[1]);
-        uv[to] = (at[0] + 1f) / SIZE;
-        uv[to + 1] = (at[1] + 1f) / SIZE;
-        uv[to + 2] = (at[0] + 1f + size) / SIZE;
-        uv[to + 3] = (at[1] + 1f + size) / SIZE;
+        final float x = at[0] + 1, y = at[1] + 1;
+        final float[] tile = {x / SIZE, y / SIZE, (x + size) / SIZE, (y + size) / SIZE};
+        tiles.put(layers, tile);
+        System.arraycopy(tile, 0, uv, to, 4);
         return null;
     }
 

@@ -57,4 +57,13 @@ class RebuildChecksTest {
         assertNotEquals(seen, StorageDrawersBaker.withoutAmounts(drawer("iron", 64, true)));
         assertEquals(drawer("iron", 64, false), packet);
     }
+
+    @Test
+    void whatOnlyTheServerWritesIsNoChange() {
+        final NBTTagCompound server = drawer("iron", 64, false), client = drawer("iron", 64, false);
+        server.setByte("Lock", (byte) 0);
+        server.getTagList("Slots", 10).getCompoundTagAt(0).getCompoundTag("ItemStack").setByte("Count", (byte) 64);
+        client.getTagList("Slots", 10).getCompoundTagAt(0).getCompoundTag("ItemStack").setByte("Count", (byte) 1);
+        assertEquals(StorageDrawersBaker.withoutAmounts(client), StorageDrawersBaker.withoutAmounts(server));
+    }
 }
