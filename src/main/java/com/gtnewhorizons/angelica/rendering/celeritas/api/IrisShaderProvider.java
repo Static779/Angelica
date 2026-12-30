@@ -21,6 +21,21 @@ public interface IrisShaderProvider {
 
     @Nullable GlProgram<ChunkShaderInterface> getShaderOverride(TerrainRenderPass pass);
 
+    /** The pack's terrain program with a depth-only path added, or null when it can't have one (see {@link #getDepthPrepassRefusal}). */
+    default @Nullable GlProgram<ChunkShaderInterface> getDepthPrepassOverride(TerrainRenderPass pass) {
+        return null;
+    }
+
+    /** Why {@link #getDepthPrepassOverride} gave no program for this layer. */
+    default @Nullable String getDepthPrepassRefusal(TerrainRenderPass pass) {
+        return null;
+    }
+
+    /** Whether the cutout layer writes every colour target the solid layer writes, so solid blocks hidden behind it can go unlit. */
+    default boolean cutoutCoversSolidTargets() {
+        return false;
+    }
+
     ChunkVertexType getVertexType(ChunkVertexType defaultType);
 
     void setRenderPassConfiguration(RenderPassConfiguration<?> configuration);

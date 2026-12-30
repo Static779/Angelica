@@ -1,5 +1,6 @@
 package net.coderbot.iris.celeritas;
 
+import com.gtnewhorizons.angelica.glsm.GLSMBlend;
 import com.gtnewhorizons.angelica.glsm.GLSMRasterizer;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
@@ -16,6 +17,7 @@ import net.coderbot.iris.gl.program.ProgramSamplers;
 import net.coderbot.iris.gl.program.ProgramUniforms;
 import com.gtnewhorizons.angelica.glsm.shader.UniformType;
 import net.coderbot.iris.pipeline.WorldRenderingPipeline;
+import net.coderbot.iris.pipeline.transform.TerrainPrepassInjector;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shadows.ShadowRenderingState;
 import net.coderbot.iris.uniforms.custom.CustomUniforms;
@@ -62,6 +64,8 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
     private final GlUniformMatrix4f uniformLightmapTextureMatrix;
     @Nullable
     private final GlUniformInt uniformTerrainPrepass;
+    @Nullable
+    private final GlUniformInt uniformInjectedPrepass;
 
     // Iris program state
     private final ProgramUniforms irisProgramUniforms;
@@ -97,6 +101,7 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         this.uniformLightmapTextureMatrix = context.bindUniformIfPresent("iris_LightmapTextureMatrix", GlUniformMatrix4f::new);
         // Opt-in for the terrain depth prepass; never offered to shadow programs.
         this.uniformTerrainPrepass = isShadowPass ? null : context.bindUniformIfPresent(TerrainDepthPrepass.UNIFORM, GlUniformInt::new);
+        this.uniformInjectedPrepass = isShadowPass ? null : context.bindUniformIfPresent(TerrainPrepassInjector.UNIFORM, GlUniformInt::new);
 
         this.blendModeOverride = blendModeOverride;
         this.bufferBlendOverrides = bufferBlendOverrides;
@@ -105,6 +110,7 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
 
         final ProgramUniforms.Builder builder = pipeline.initUniforms(handle);
         builder.externallyManagedUniform(TerrainDepthPrepass.UNIFORM, UniformType.INT);
+        builder.externallyManagedUniform(TerrainPrepassInjector.UNIFORM, UniformType.INT);
         customUniforms.mapholderToPass(builder, this);
         this.irisProgramUniforms = builder.buildUniforms();
         this.irisProgramSamplers = isShadowPass ? pipeline.initShadowSamplers(handle) : pipeline.initTerrainSamplers(handle);
@@ -129,6 +135,9 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
 
         if (uniformTerrainPrepass != null) {
             uniformTerrainPrepass.setInt(TerrainDepthPrepass.phase());
+        }
+        if (uniformInjectedPrepass != null) {
+            uniformInjectedPrepass.setInt(TerrainDepthPrepass.phase());
         }
 
         GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + IrisSamplers.ALBEDO_TEXTURE_UNIT);
@@ -172,6 +181,19 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
     /** True when the pack's terrain program declares the prepass uniform, i.e. it has a depth-only path. */
     public boolean supportsDepthPrepass() {
         return uniformTerrainPrepass != null;
+    }
+
+    /**
+     * Whether terrain drawn with this program right now mixes with what is behind it. Then every layer of overdraw is
+     * part of the picture, and none of it can be skipped.
+     */
+    public boolean blendsTerrain() {
+        if (hasOverrides) {
+            for (final BufferBlendOverride override : bufferBlendOverrides) {
+                if (override.blends()) return true;
+            }
+        }
+        return blendModeOverride != null ? blendModeOverride.blends() : GLSMBlend.isEffectiveBlendEnabled();
     }
 
     @Override

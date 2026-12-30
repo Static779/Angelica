@@ -51,6 +51,7 @@ public class CeleritasTerrainPipeline {
         private BlendModeOverride blendModeOverride;
         private List<BufferBlendOverride> bufferBlendOverrides;
         private float alphaReference;
+        private int[] drawBuffers = {0};
 
         private PassInfo() {
             for (PatchShaderType type : PatchShaderType.VALUES) {
@@ -125,7 +126,8 @@ public class CeleritasTerrainPipeline {
 
                 Optional<ProgramSource> programSource = gbufferProgramSource.get(pass);
                 programSource.ifPresentOrElse(source -> {
-                    passInfo.framebuffer = renderTargets.createGbufferFramebuffer(flipped, source.getDirectives().getDrawBuffers());
+                    passInfo.drawBuffers = source.getDirectives().getDrawBuffers();
+                    passInfo.framebuffer = renderTargets.createGbufferFramebuffer(flipped, passInfo.drawBuffers);
                     passInfo.blendModeOverride = source.getDirectives().getBlendModeOverride().orElse(programId.getBlendModeOverride());
 
                     passInfo.bufferBlendOverrides = new ArrayList<>();
