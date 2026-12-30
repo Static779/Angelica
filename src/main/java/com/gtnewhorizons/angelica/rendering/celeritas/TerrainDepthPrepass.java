@@ -45,8 +45,9 @@ import java.util.Map;
  *
  * <p>Two live switches: {@link AngelicaConfig#terrainDepthPrepass} for packs that declare the uniform, and
  * {@link AngelicaConfig#terrainDepthPrepassAuto} for every pack, where {@link TerrainPrepassInjector} adds the cheap path.
- * State changes and a ten-second summary with the measured GPU time go to logs/angelica-terrain-prepass.log, never to
- * the main game log. After a switch-off the timing goes on, so the same spot can be compared both ways.
+ * State changes and a ten-second summary go to logs/angelica-terrain-prepass.log, never to the main game log. Once the
+ * automatic one has been on, the summary has the measured GPU time, also after a switch-off, so the same spot can be
+ * compared both ways.
  */
 public final class TerrainDepthPrepass {
 
@@ -105,7 +106,7 @@ public final class TerrainDepthPrepass {
 
     static final String TOGGLE_OFF = "toggle off";
 
-    private static boolean usedThisSession;
+    private static boolean usedThisSession, timedThisSession;
 
     static boolean isWanted() {
         return AngelicaConfig.terrainDepthPrepass || AngelicaConfig.terrainDepthPrepassAuto;
@@ -113,7 +114,8 @@ public final class TerrainDepthPrepass {
 
     /** True once either switch has been on; until then terrain takes the untouched path. */
     static boolean isWatching() {
-        if (!usedThisSession && isWanted()) usedThisSession = true;
+        if (AngelicaConfig.terrainDepthPrepassAuto) timedThisSession = true;
+        if (isWanted()) usedThisSession = true;
         return usedThisSession;
     }
 
@@ -138,8 +140,9 @@ public final class TerrainDepthPrepass {
     }
 
     static void beginTimer() {
-        collectTimers();
         openSpan = null;
+        if (!timedThisSession) return; // a pack's own support alone runs without the cost of the queries
+        collectTimers();
         cpuStart = System.nanoTime();
         if (pendingSpans.size() >= MAX_PENDING_SPANS) return;
         final int frame = SystemTimeUniforms.COUNTER.getAsInt();
@@ -202,13 +205,15 @@ public final class TerrainDepthPrepass {
      * Called once per opaque terrain layer in the main (non-shadow) view, once a switch has been on.
      *
      * @param why short reason when the layer is drawn without the prepass, null when it is drawn with it
+     * @param automatic whether the prepass comes from the program Angelica extended
      */
-    static void record(String layer, @Nullable String why) {
-        final String state = why != null ? "OFF (" + why + ")" : AngelicaConfig.terrainDepthPrepassAuto ? "ON (automatic)" : "ON (the pack's own path)";
+    static void record(String layer, @Nullable String why, boolean automatic) {
+        final String state = why != null ? "OFF (" + why + ")" : automatic ? "ON (automatic)" : "ON (the pack's own path)";
         if (!state.equals(lastStates.put(layer, state))) {
             flushWindow(); // so no summary mixes two states
             write("Terrain depth prepass " + state + " [layer " + layer + "]");
         }
+        if (!timedThisSession && !isWanted()) return; // switched off and nothing to compare with
         if (why == null) prepassDraws++;
         else plainDraws++;
         if (System.nanoTime() - windowStart >= SUMMARY_NANOS) flushWindow();
@@ -216,7 +221,7 @@ public final class TerrainDepthPrepass {
 
     private static void flushWindow() {
         final long now = System.nanoTime();
-        if (prepassDraws + plainDraws > 0 && timedFrames > 1) {
+        if (prepassDraws + plainDraws > 0 && (timedFrames > 1 || !timedThisSession)) {
             write(String.format("%.0fs: layers drawn with prepass=%d, without=%d%s", (now - windowStart) / 1e9, prepassDraws, plainDraws, timing()));
         }
         prepassDraws = plainDraws = timedFrames = 0;

@@ -467,7 +467,7 @@ class RwImageStoreExtractorTest {
             rows(MINIMAL_VOX_VSH, PatchShaderType.VERTEX, false,
                 has("unpack reads iris_Vertex", "iris_Vertex = vec4(uintBitsToFloat(_vg_vbuf.data[base + 0u])"),
                 has("unpack reads iris_Color", "iris_Color = vec4(float(_vg_vbuf.data[base + 3u] & 0xFFu)"),
-                has("ATTRIBUTES-patch mc_Entity is delivered as vec4 raw", "mc_Entity = vec4(float(_vg_vbuf.data[base + 10u])")),
+                has("ATTRIBUTES-patch mc_Entity is delivered as vec4 raw", "mc_Entity = vec4(float(_vg_vbuf.data[base + 10u] & 0x3FFFFFFFu)")),
             rows(MINIMAL_VOX_VSH, PatchShaderType.VERTEX, true,
                 lacks("no imageStore calls", "imageStore("),
                 lacks("no writeonly image decls", "writeonly uniform uimage"),

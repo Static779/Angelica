@@ -370,23 +370,20 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
         final DepthDrawnAhead ahead = cutoutDepth;
         cutoutDepth = null;
         if (ahead != null && ahead.frame == frame && ahead.renderLists == renderLists && renderPass == cutout) {
-            TerrainDepthPrepass.record(renderPass.name(), null);
+            TerrainDepthPrepass.record(renderPass.name(), null, usesExtendedProgram(renderPass));
             drawPhase(TerrainDepthPrepass.COLOR, ahead.matrices, commandList, renderLists, renderPass, ahead.occlusionCamera, ahead.camera);
             return;
         }
 
-        final boolean automatic = AngelicaConfig.terrainDepthPrepassAuto;
         final boolean solid = renderPass == AngelicaRenderPassConfiguration.SOLID_PASS;
+        final boolean automatic = usesExtendedProgram(renderPass) || solid && renderLists.hasPass(cutout) && usesExtendedProgram(cutout);
         final boolean cutoutCanGoAhead = solid && renderLists.hasPass(cutout) && depthPrepassBlocker(cutout) == null
             && (automatic ? IrisShaderProviderHolder.getProvider().cutoutCoversSolidTargets() : AngelicaConfig.terrainDepthPrepassCutoutFirst);
-        if (cutoutCanGoAhead && !automatic) {
-            drawPhase(TerrainDepthPrepass.DEPTH_ONLY, matrices, commandList, renderLists, cutout, occlusionCamera, camera);
-            cutoutDepth = new DepthDrawnAhead(frame, matrices, renderLists, occlusionCamera, camera);
-        }
+        if (cutoutCanGoAhead && !automatic) drawCutoutDepth(frame, matrices, commandList, renderLists, occlusionCamera, camera);
 
         String why = depthPrepassBlocker(renderPass);
         if (why == null && solid && !automatic && !AngelicaConfig.terrainDepthPrepassSolid) why = "solid blocks are drawn once, terrainDepthPrepassSolid is off";
-        TerrainDepthPrepass.record(renderPass.name(), why);
+        TerrainDepthPrepass.record(renderPass.name(), why, usesExtendedProgram(renderPass));
         if (why != null) {
             drawPhase(TerrainDepthPrepass.OFF, matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
             return;
@@ -394,15 +391,26 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
 
         drawPhase(TerrainDepthPrepass.DEPTH_ONLY, matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
 
-        if (cutoutCanGoAhead && automatic) {
-            // Packs can read the render stage, and NH Upscale picks its shading rate by it, so each draw gets its own.
-            setTerrainPhase(WorldRenderingPhase.TERRAIN_CUTOUT_MIPPED);
-            drawPhase(TerrainDepthPrepass.DEPTH_ONLY, matrices, commandList, renderLists, cutout, occlusionCamera, camera);
-            setTerrainPhase(WorldRenderingPhase.TERRAIN_SOLID);
-            cutoutDepth = new DepthDrawnAhead(frame, matrices, renderLists, occlusionCamera, camera);
-        }
+        if (cutoutCanGoAhead && automatic) drawCutoutDepth(frame, matrices, commandList, renderLists, occlusionCamera, camera);
 
         drawPhase(TerrainDepthPrepass.COLOR, matrices, commandList, renderLists, renderPass, occlusionCamera, camera);
+    }
+
+    /** Draws the cutout layer's depth while the solid layer is being drawn. Its colour follows in its own turn. */
+    private void drawCutoutDepth(int frame, ChunkRenderMatrices matrices, CommandList commandList, ChunkRenderListIterable renderLists,
+                                 CameraTransform occlusionCamera, CameraTransform camera) {
+        // Packs can read the render stage, and NH Upscale picks its shading rate by it, so both draws have to get the same.
+        setTerrainPhase(WorldRenderingPhase.TERRAIN_CUTOUT_MIPPED);
+        drawPhase(TerrainDepthPrepass.DEPTH_ONLY, matrices, commandList, renderLists, AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS, occlusionCamera, camera);
+        setTerrainPhase(WorldRenderingPhase.TERRAIN_SOLID);
+        cutoutDepth = new DepthDrawnAhead(frame, matrices, renderLists, occlusionCamera, camera);
+    }
+
+    /** Whether a depth-first draw of this layer would use the program Angelica extended, not the pack's own support. */
+    private static boolean usesExtendedProgram(TerrainRenderPass pass) {
+        if (!AngelicaConfig.terrainDepthPrepassAuto) return false;
+        final IrisShaderProvider provider = IrisShaderProviderHolder.getProvider();
+        return provider != null && provider.isShadersEnabled() && provider.getDepthPrepassOverride(pass) != null;
     }
 
     private void drawPhase(int phase, ChunkRenderMatrices matrices, CommandList commandList, ChunkRenderListIterable renderLists,

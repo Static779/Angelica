@@ -162,7 +162,7 @@ final class GLSMOwners {
         {"com/gtnewhorizons/angelica/glsm/GLSMBuffers",
             "bufferDeletes"},
         {"com/gtnewhorizons/angelica/glsm/GLSMDraws",
-            "drawCalls"},
+            "drawCalls", "otherWork"},
         {"com/gtnewhorizons/angelica/glsm/GLSMFramebuffer",
             "DEFAULT_DRAW_BUFFER"},
         {"com/gtnewhorizons/angelica/glsm/GLSMPrograms",
