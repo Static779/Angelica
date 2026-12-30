@@ -13,6 +13,11 @@ import com.gtnewhorizons.angelica.rendering.celeritas.iris.BlockRenderContext;
 import com.gtnewhorizons.angelica.rendering.celeritas.iris.ContextAwareChunkVertexEncoder;
 import com.gtnewhorizons.angelica.rendering.celeritas.threading.RenderPassHelper;
 import com.gtnewhorizons.angelica.rendering.celeritas.world.WorldSlice;
+import com.gtnewhorizons.angelica.rendering.tebake.BakeSnapshot;
+import com.gtnewhorizons.angelica.rendering.tebake.BakedQuads;
+import com.gtnewhorizons.angelica.rendering.tebake.BakedTileEntity;
+import com.gtnewhorizons.angelica.rendering.tebake.MeshedPipeBody;
+import com.gtnewhorizons.angelica.rendering.tebake.TeBaking;
 import com.gtnewhorizons.angelica.rendering.teculling.SectionOccluders;
 import com.gtnewhorizons.angelica.rendering.tesr.SectionBuiltBlockEntity;
 import com.gtnewhorizons.angelica.compat.ModStatus;
@@ -211,15 +216,32 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
 
                         if (block.hasTileEntity(meta)) {
                             final TileEntity tileEntity = region.getTileEntity(x, y, z);
-                            if (tileEntity != null && TileEntityRendererDispatcher.instance.hasSpecialRenderer(tileEntity)) {
-                                if (tileEntity instanceof SectionBuiltBlockEntity built) {
+                            boolean listed = tileEntity != null && TileEntityRendererDispatcher.instance.hasSpecialRenderer(tileEntity);
+                            if (listed && TeBaking.rendersNothing(tileEntity)) listed = false;
+                            if (listed) {
+                                if (tileEntity instanceof BakedTileEntity baked) {
                                     if (sectionBuilt == null) {
                                         sectionBuilt = new ArrayList<>();
                                         sectionBuiltResults = new IntArrayList();
                                     }
+                                    final int result = meshBaked(baked, x, y, z, region, buffers, buildContext);
+                                    sectionBuilt.add(baked);
+                                    sectionBuiltResults.add(result);
+                                    if ((result & BakeSnapshot.COMPLETE) != 0 && baked.angelica$leavesList()) {
+                                        listed = false;
+                                        TeBaking.leftOffLists.incrementAndGet();
+                                    }
+                                } else if (tileEntity instanceof SectionBuiltBlockEntity built) {
+                                    if (sectionBuilt == null) {
+                                        sectionBuilt = new ArrayList<>();
+                                        sectionBuiltResults = new IntArrayList();
+                                    }
+                                    if (!threaded && built instanceof MeshedPipeBody pipe) pipe.angelica$setBodyCaptured(false);
                                     sectionBuilt.add(built);
                                     sectionBuiltResults.add(built.angelica$prepareFromSection(region));
                                 }
+                            }
+                            if (listed) {
                                 final boolean isGlobal;
                                 AxisAlignedBB aabb = null;
                                 final byte boundsClass = TileEntityRenderBoundsRegistry.classify(tileEntity);
@@ -296,6 +318,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
                 }
                 final WorldSlice slice = buildContext.swapWorldSlice(scheduler.acquireSlice());
                 final long priority = (long) this.render.getSquaredDistanceFromBlockCenter((int) Math.floor(camera.x), (int) Math.floor(camera.y), (int) Math.floor(camera.z));
+                TeBaking.meshNanos.addAndGet(System.nanoTime() - start);
                 final DeferredSectionMesh mesh = new DeferredSectionMesh(this, cancellationToken, buffers, slice, renderData, deferredBlocks, teMap, currentTick, this.important, priority, System.nanoTime() - start);
                 scheduler.submit(mesh);
                 handoffBuffers = null;
@@ -309,6 +332,8 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
             SmoothBiomeColorCache.clearActiveCache();
             tessellator.setTranslation(0, 0, 0);
 
+            if (!threaded) MeshedPipeBody.collect(renderData.sectionBuilt, renderData.sectionBuiltResults);
+            TeBaking.meshNanos.addAndGet(System.nanoTime() - start);
             return finalizeSection(buffers, renderData, minX, minY, minZ);
 
         } catch (ReportedException ex) {
@@ -397,6 +422,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
             Tracy.zoneValue(blocks.size());
         }
 
+        MeshedPipeBody.begin(m.renderData.sectionBuilt);
         try {
             slice.setRenderingBlock(null);
 
@@ -428,7 +454,9 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
                 }
             }
 
+            MeshedPipeBody.collect(m.renderData.sectionBuilt, m.renderData.sectionBuiltResults);
             m.mainNanos = System.nanoTime() - start;
+            TeBaking.captureNanos += m.mainNanos;
             return null;
         } catch (ReportedException ex) {
             return new ChunkJobResult.Failure<>(fillCrashInfo(ex.getCrashReport(), slice, blockPos));
@@ -448,6 +476,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
         final int minY = this.render.getOriginY();
         final int minZ = this.render.getOriginZ();
 
+        final long start = System.nanoTime();
         final WorldSlice slice = m.slice;
         final BlockPos blockPos = new BlockPos(minX, minY, minZ);
         final ChunkBuildBuffers buffers = m.buffers;
@@ -478,6 +507,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
                 encodeTessellated(raw, capture.blockStart.getInt(i), capture.blockVertexCount.getInt(i), vertexStates, shaderBlockIds, block, buffers, ctx, passMaterial, deferred.isShaderPackOverride(), contextEncoder);
             }
 
+            TeBaking.meshNanos.addAndGet(System.nanoTime() - start);
             return finalizeSection(buffers, m.renderData, minX, minY, minZ);
         } catch (ReportedException ex) {
             throw fillCrashInfo(ex.getCrashReport(), slice, blockPos);
@@ -509,6 +539,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
         }
 
         CeleritasDebug.incrementChunkUpdateCounter();
+        TeBaking.sectionsMeshed.incrementAndGet();
 
         return new ChunkBuildOutput(this.render, renderData, meshes, this.buildTime);
     }
@@ -559,6 +590,31 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
             ((StateAwareTessellator) tessellator).angelica$getShaderOverrideBlockIds(), block, buffers, buildContext, passMaterial, isShaderPackOverride, contextEncoder);
         tessellator.reset();
         tessellator.isDrawing = false;
+    }
+
+    /**
+     * Copies a tile entity's snapshot into the mesh. It is read once, so what goes into the mesh and what the tile
+     * entity is later told is in the mesh are the same thing even if a new snapshot arrives meanwhile.
+     *
+     * @return the section result: which parts are in the mesh
+     */
+    private static int meshBaked(BakedTileEntity baked, int x, int y, int z, IBlockAccess region, ChunkBuildBuffers buffers, AngelicaChunkBuildContext buildContext) {
+        if (!TeBaking.bakesStorage()) return 0;
+        final BakeSnapshot snapshot = baked.angelica$snapshot();
+        if (snapshot == null || snapshot.epoch() != TeBaking.epoch()) {
+            TeBaking.want(x, y, z);
+            return 0;
+        }
+        final BakedQuads quads = snapshot.quads();
+        if (quads.count() > 0) {
+            final BlockRenderContext context = buildContext.getBlockRenderContext();
+            // No material of its own: a shader pack must not treat an ingot's picture as the drawer's wood.
+            context.set(x & 15, y & 15, z & 15, (short) -1, ExtendedDataHelper.BLOCK_RENDER_TYPE, (byte) 0);
+            buildContext.pushBaked(quads, region, buffers);
+            context.reset();
+            TeBaking.quadsMeshed.addAndGet(quads.count());
+        }
+        return snapshot.sectionResult();
     }
 
     private static Material resolvePassMaterial(Block block, int pass, ChunkBuildBuffers buffers, Material materialOverride) {

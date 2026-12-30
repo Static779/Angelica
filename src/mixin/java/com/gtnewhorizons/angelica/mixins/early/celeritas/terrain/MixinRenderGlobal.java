@@ -16,6 +16,7 @@ import com.gtnewhorizons.angelica.rendering.celeritas.BlockRenderLayer;
 import com.gtnewhorizons.angelica.rendering.celeritas.CeleritasSetup;
 import com.gtnewhorizons.angelica.rendering.celeritas.CeleritasWorldRenderer;
 import com.gtnewhorizons.angelica.rendering.celeritas.HiddenFluidTops;
+import com.gtnewhorizons.angelica.rendering.tebake.TeBaking;
 import com.gtnewhorizons.angelica.rendering.tesr.ModelPartBatcher;
 import com.gtnewhorizons.angelica.rendering.tesr.TesrBatchRenderer;
 import com.gtnewhorizons.angelica.rendering.translucency.TranslucencyLayers;
@@ -262,6 +263,16 @@ public class MixinRenderGlobal implements IRenderGlobalExt {
     @Overwrite
     public void markBlocksForUpdate(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         this.celeritas$renderer.scheduleRebuildForBlockArea(minX, minY, minZ, maxX, maxY, maxZ, false);
+    }
+
+    @Inject(method = {"markBlockForUpdate", "markBlockForRenderUpdate"}, at = @At("HEAD"))
+    private void angelica$refreshBaked(int x, int y, int z, CallbackInfo ci) {
+        TeBaking.beforeRemesh(this.theWorld, x, y, z);
+    }
+
+    @Inject(method = "markBlockRangeForRenderUpdate", at = @At("HEAD"))
+    private void angelica$refreshBakedRange(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, CallbackInfo ci) {
+        TeBaking.beforeRemesh(this.theWorld, minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     @Redirect(method = "markBlockForUpdate", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderGlobal;markBlocksForUpdate(IIIIII)V"))

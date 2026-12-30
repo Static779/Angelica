@@ -4,7 +4,9 @@ import com.gtnewhorizons.angelica.glsm.GLSMRasterizer;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
 import com.gtnewhorizons.angelica.mixins.interfaces.EntityRendererAccessor;
+import com.gtnewhorizons.angelica.rendering.celeritas.AngelicaRenderPassConfiguration;
 import com.gtnewhorizons.angelica.rendering.celeritas.TerrainDepthPrepass;
+import com.gtnewhorizons.angelica.rendering.tebake.IconSheet;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gl.blending.BlendModeOverride;
 import net.coderbot.iris.gl.blending.BufferBlendOverride;
@@ -130,7 +132,8 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         }
 
         GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + IrisSamplers.ALBEDO_TEXTURE_UNIT);
-        GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, Minecraft.getMinecraft().getTextureMapBlocks().getGlTextureId());
+        GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, pass == AngelicaRenderPassConfiguration.ITEMS_PASS
+            ? IconSheet.texture() : Minecraft.getMinecraft().getTextureMapBlocks().getGlTextureId());
 
         GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + IrisSamplers.LIGHTMAP_TEXTURE_UNIT);
         final DynamicTexture lightmapTexture = ((EntityRendererAccessor) Minecraft.getMinecraft().entityRenderer).getLightmapTexture();

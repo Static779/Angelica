@@ -5,6 +5,7 @@ import com.gtnewhorizons.angelica.client.rendering.AngelicaFogService;
 import com.gtnewhorizons.angelica.config.AngelicaConfig;
 import com.gtnewhorizons.angelica.glsm.GLSMPrograms;
 import com.gtnewhorizons.angelica.glsm.GLSMQueries;
+import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.RenderSystem;
 import com.gtnewhorizons.angelica.glsm.backend.BackendManager;
 import com.gtnewhorizons.angelica.rendering.culling.GpuTerrainCuller;
@@ -14,6 +15,7 @@ import com.gtnewhorizons.angelica.rendering.TextureSamplers;
 import com.gtnewhorizons.angelica.rendering.celeritas.api.IrisShaderProvider;
 import com.gtnewhorizons.angelica.rendering.celeritas.api.IrisShaderProviderHolder;
 import com.gtnewhorizons.angelica.rendering.culling.GpuCulling;
+import com.gtnewhorizons.angelica.rendering.tebake.IconSheet;
 import com.gtnewhorizons.angelica.rendering.translucency.TranslucencyLayers;
 import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import me.jellysquid.mods.sodium.client.gui.options.named.MultiDrawMode;
@@ -27,6 +29,7 @@ import net.coderbot.iris.pipeline.DeferredWorldRenderingPipeline;
 import net.coderbot.iris.pipeline.WorldRenderingPipeline;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shadows.ShadowRenderingState;
+import net.minecraft.client.Minecraft;
 import org.embeddedt.embeddium.impl.gl.device.CommandList;
 import org.embeddedt.embeddium.impl.gl.device.DirectMultiDrawBatch;
 import org.embeddedt.embeddium.impl.gl.device.MultiDrawBatch;
@@ -59,6 +62,8 @@ import org.embeddedt.embeddium.impl.render.chunk.vertex.format.VertexFetchMode;
 import org.embeddedt.embeddium.impl.render.shader.ShaderLoader;
 import org.embeddedt.embeddium.impl.render.viewport.CameraTransform;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
 
 import java.util.ArrayList;
@@ -167,7 +172,7 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
                     TerrainDepthPrepass.applyState();
                     override.bind();
                     override.getInterface().setupState(pass);
-                    bindPackTerrainSampler();
+                    if (pass != AngelicaRenderPassConfiguration.ITEMS_PASS) bindPackTerrainSampler();
                     return;
                 }
             }
@@ -175,7 +180,9 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
             // Fall back to default shader
             this.irisProgram = null;
             beginDefault(pass);
-            bindTerrainSampler();
+            // No sampler for the icons: the terrain ones expect mipmaps, which the icon sheet does not have.
+            if (pass == AngelicaRenderPassConfiguration.ITEMS_PASS) bindTerrainTexture(IconSheet.texture());
+            else bindTerrainSampler();
         } finally {
             if (Tracy.ENABLED) Tracy.endZone();
         }
@@ -232,6 +239,11 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
                 pass.endDrawing();
             }
         }
+    }
+
+    private static void bindTerrainTexture(int texture) {
+        GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + BLOCK_TEXTURE_UNIT);
+        GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, texture);
     }
 
     private void bindTerrainSampler() {
@@ -333,6 +345,9 @@ class AngelicaChunkRenderer extends DefaultChunkRenderer {
             TerrainDepthPrepass.setPhase(TerrainDepthPrepass.OFF);
             try {
                 if (irisProgram != null) endIrisPass(renderPass);
+                if (renderPass == AngelicaRenderPassConfiguration.ITEMS_PASS) {
+                    bindTerrainTexture(Minecraft.getMinecraft().getTextureMapBlocks().getGlTextureId());
+                }
             } finally {
                 TerrainDepthPrepass.restoreState();
                 unbindTerrainSampler();

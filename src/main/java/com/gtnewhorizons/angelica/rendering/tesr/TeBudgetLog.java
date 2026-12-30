@@ -6,9 +6,11 @@ import com.gtnewhorizons.angelica.glsm.GLSMDraws;
 import com.gtnewhorizons.angelica.glsm.GLSMPrograms;
 import com.gtnewhorizons.angelica.glsm.GLSMQueries;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
+import com.gtnewhorizons.angelica.glsm.GLStateManager;
 import com.gtnewhorizons.angelica.mixins.interfaces.ITileEntityBoundingBoxCache;
 import com.gtnewhorizons.angelica.rendering.TileEntityRenderBoundsRegistry;
 import com.gtnewhorizons.angelica.proxy.ClientProxy;
+import com.gtnewhorizons.angelica.rendering.tebake.BakeReport;
 import com.gtnewhorizons.angelica.rendering.teculling.TeVisibility;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.coderbot.iris.Iris;
@@ -17,10 +19,8 @@ import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.launchwrapper.Launch;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
-import org.lwjgl.opengl.ContextCapabilities;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL33;
-import org.lwjgl.opengl.GLContext;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -56,11 +56,11 @@ public final class TeBudgetLog {
     private static final String[] PASS_NAMES = {"main pass 0", "main pass 1", "shadow pass", "glow replay"};
 
     /** Phases timed on CPU and GPU. FLUSH_0 is the batched-draw flush at the end of main pass 0, nested inside it. */
-    public static final int PH_MAIN_0 = 0, PH_MAIN_1 = 1, PH_SHADOW = 2, PH_GLOW = 3, PH_FLUSH_0 = 4, PH_COLLECT_0 = 5, PH_WALLS = 6;
-    private static final int PHASES = 7;
+    public static final int PH_MAIN_0 = 0, PH_MAIN_1 = 1, PH_SHADOW = 2, PH_GLOW = 3, PH_FLUSH_0 = 4, PH_COLLECT_0 = 5, PH_WALLS = 6, PH_BAKED_ICONS = 7;
+    private static final int PHASES = 8;
     private static final String[] PHASE_NAMES = {"main pass 0 (all)", "main pass 1", "shadow TEs", "glow replay",
-        "  batched flush (pass 0)", "  collect + sort (pass 0)", "  wall test (render thread)"};
-    private static final boolean[] PHASE_GPU = {true, true, true, true, true, false, false};
+        "  batched flush (pass 0)", "  collect + sort (pass 0)", "  wall test (render thread)", "baked icons (terrain)"};
+    private static final boolean[] PHASE_GPU = {true, true, true, true, true, false, false, true};
 
     private static final long MAX_BYTES = 16L * 1024 * 1024;
     private static final long WINDOW_NANOS = 1_000_000_000L;
@@ -78,7 +78,6 @@ public final class TeBudgetLog {
     private static long excluded;
     /** Set by a dispatch that drew a section-built mesh, which counts as work. */
     public static boolean builtDraw;
-    /** Raised by the shadow pass each time it skips a tile entity before the renderer, so the skip is not a dispatch. */
 
     private static final Reference2ObjectOpenHashMap<Class<?>, ClassStats> classes = new Reference2ObjectOpenHashMap<>();
     private static final long[] phaseCpu = new long[PHASES];
@@ -158,12 +157,12 @@ public final class TeBudgetLog {
         }
         if (!wasActive) {
             reset();
-            windowStart = now;
-            lastFrame = now;
             wasActive = true;
             active = true;
             sampleFrame = true;
             header();
+            BakeReport.begin();
+            lastFrame = windowStart = System.nanoTime();
             return;
         }
         frames++;
@@ -173,7 +172,8 @@ public final class TeBudgetLog {
         if (now - windowStart >= WINDOW_NANOS) {
             report(now - windowStart);
             reset();
-            windowStart = now;
+            // Writing the report must not count as frame time of the window it opens.
+            lastFrame = windowStart = System.nanoTime();
             sampleFrame = true;
         }
     }
@@ -325,9 +325,7 @@ public final class TeBudgetLog {
         if (!gpuChecked) {
             gpuChecked = true;
             try {
-                final ContextCapabilities caps = GLContext.getCapabilities();
-                gpuSupported = (caps.OpenGL33 || caps.GL_ARB_timer_query)
-                    && GL15.glGetQuery(GL33.GL_TIMESTAMP, GL15.GL_QUERY_COUNTER_BITS) > 0;
+                gpuSupported = GLStateManager.capabilities.OpenGL33 || GLStateManager.capabilities.GL_ARB_timer_query;
                 if (gpuSupported) {
                     for (int p = 0; p < PHASES; p++) {
                         if (!PHASE_GPU[p]) continue;
@@ -451,6 +449,8 @@ public final class TeBudgetLog {
                 s.walls[TeVisibility.HIDDEN_DRAWN] / f, s.walls[TeVisibility.HIDDEN_SKIPPED] / f,
                 s.walls[TeVisibility.SEEN] / f, s.walls[TeVisibility.NO_BOX] / f, s.name));
         }
+
+        BakeReport.write(lines, windowNanos / 1e9);
 
         final Map<String, long[]> mods = new TreeMap<>();
         for (ClassStats s : classes.values()) {
