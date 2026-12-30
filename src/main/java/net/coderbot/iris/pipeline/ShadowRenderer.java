@@ -1135,7 +1135,8 @@ public class ShadowRenderer {
 				renderSolidShadowTerrain(mc, rg, playerCamera);
 			}
 			lastRelayNanos = frameNanos;
-			// An external gate ignores the search and the graph, and redraws whenever there is no copy to reuse.
+			// Discarding saves the copy when the next pass redraws anyway. An external gate may turn that redraw down
+			// (NH Upscale's on-demand shadows do) and then needs the copy.
 			final boolean nextPassRelays = alwaysRelay
 				|| !ShadowTerrainInvalidation.isExternallyGated() && (shadowSearchPending || rsm.isShadowGraphDirty());
 			if (nextPassRelays) {

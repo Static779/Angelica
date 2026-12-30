@@ -109,14 +109,6 @@ public class DHTerrainTransformer {
         );
     }
 
-    public static void injectVertInit(Transformer transformer) {
-        injectVertInit(transformer, false);
-    }
-
-    public static void injectVertInit(Transformer transformer, boolean passLodTextureData) {
-        injectVertInit(transformer, passLodTextureData, false);
-    }
-
     /**
      * @param lodTextureDebug dhTexturedLodsDebug: tint the vertex colour green where DH gave the face a block texture
      *                        (tile id != 0) and magenta where it did not, so the reach of LOD textures shows on screen.

@@ -1,5 +1,6 @@
 package net.coderbot.iris.shadows;
 
+import com.gtnewhorizons.angelica.api.ShadowTerrainInvalidation;
 import com.google.common.collect.ImmutableSet;
 import com.gtnewhorizons.angelica.glsm.GLSMFramebuffer;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
@@ -47,6 +48,7 @@ public class ShadowRenderTargets {
 	private GlFramebuffer[] terrainColorCacheFb;
 	private boolean terrainSnapshotValid;
 	private boolean terrainSnapshotSkipped;
+	private int terrainSnapshotSettings;
 	private final boolean[] hardwareFiltered;
 	private final boolean[] linearFiltered;
 	private final boolean[] mipped;
@@ -196,17 +198,19 @@ public class ShadowRenderTargets {
 	}
 
 	public boolean isTerrainSnapshotValid() {
-		return terrainSnapshotValid;
+		return terrainSnapshotValid && terrainSnapshotSettings == ShadowTerrainInvalidation.getSettingGeneration();
 	}
 
 	/** Whether the terrain drawn last is gone, as after a resize. Not when it was just not worth copying. */
 	public boolean isTerrainLost() {
-		return !terrainSnapshotValid && !terrainSnapshotSkipped;
+		return !terrainSnapshotValid && !terrainSnapshotSkipped
+			|| terrainSnapshotSettings != ShadowTerrainInvalidation.getSettingGeneration();
 	}
 
 	public void discardTerrainSnapshot() {
 		terrainSnapshotValid = false;
 		terrainSnapshotSkipped = true;
+		terrainSnapshotSettings = ShadowTerrainInvalidation.getSettingGeneration();
 	}
 
 	/** True once the shadow terrain reuse cache allocated its depth copy. For logs/angelica-vram.log. */
@@ -228,6 +232,7 @@ public class ShadowRenderTargets {
 		}
 		terrainSnapshotValid = true;
 		terrainSnapshotSkipped = false;
+		terrainSnapshotSettings = ShadowTerrainInvalidation.getSettingGeneration();
 	}
 
 	public void restoreTerrainSnapshot() {

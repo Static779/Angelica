@@ -38,6 +38,8 @@ public final class ShadowTerrainInvalidation {
     /** A section within reach of the shadow map changed since the last terrain redraw; feeds angelica_shadowContentGen. */
     private static volatile boolean contentChanged;
 
+    private static int settingGeneration;
+
     /** Shadow centre and distance of the last shadow pass; NaN until a pass has run. */
     private static double centerX = Double.NaN, centerY, centerZ, shadowDistance;
 
@@ -71,12 +73,15 @@ public final class ShadowTerrainInvalidation {
 
     /**
      * A realtime shader pack setting changed without a reload. Its uniform can change what the shadow programs draw, so
-     * the saved terrain copy is stale (also while an external listener gates redraws, since that listener only sees
-     * chunk rebuilds), and the redraw counts as new content for angelica_shadowContentGen.
+     * every terrain copy saved before this is no longer valid, whoever gates the redraws.
      */
     public static void onShaderSettingChanged() {
-        contentChanged = true;
-        stale = true;
+        settingGeneration++;
+    }
+
+    /** Changes with every realtime shader pack setting; a terrain copy is only good for the value it was saved at. */
+    public static int getSettingGeneration() {
+        return settingGeneration;
     }
 
     /** Called by the render section manager after a section's build result is applied. */

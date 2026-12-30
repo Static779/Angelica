@@ -56,7 +56,8 @@ public final class TerrainPrepassInjector {
         "bool " + DEPTH_ALPHA_TEST + "(float a) { "
             + "return " + ALPHA_TEST + "((iris_currentAlphaFunc == 4 || iris_currentAlphaFunc == 6) ? a - 1.52587890625e-5 : a); }\n";
 
-    private static final Set<String> LIVE_DEPTH_SAMPLERS = Set.of("depthtex0", "gdepthtex");
+    /** The dhDepthTex names show the main depth texture while Distant Horizons has none of its own (DHCompat). */
+    private static final Set<String> LIVE_DEPTH_SAMPLERS = Set.of("depthtex0", "gdepthtex", "dhDepthTex", "dhDepthTex0", "dhDepthTex1");
 
     private static final Map<String, Integer> LEGACY_COLOR_SAMPLERS = Map.of(
         "gcolor", 0, "gdepth", 1, "gnormal", 2, "composite", 3, "gaux1", 4, "gaux2", 5, "gaux3", 6, "gaux4", 7);
