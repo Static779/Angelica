@@ -160,7 +160,8 @@ public class IrisCeleritasChunkProgramOverrides {
         try {
             return createShader(pass, pipeline, vertexType);
         } catch (ProgramSamplers.OutOfTextureUnitsException e) {
-            if (VertexFetchMode.select(vertexType.getLayout()) != VertexFetchMode.PULLED) throw e;
+            // Icons alone are no reason to give up vertex pulling for the terrain
+            if (pass == IrisTerrainPass.GBUFFER_ITEMS || VertexFetchMode.select(vertexType.getLayout()) != VertexFetchMode.PULLED) throw e;
             TerrainVertexFormats.useAttributesForCurrentPack();
             return null;
         }
@@ -175,21 +176,29 @@ public class IrisCeleritasChunkProgramOverrides {
 
     public void createShaders(CeleritasTerrainPipeline pipeline, ChunkVertexType vertexType) {
         createShaders(pipeline, pass -> createShader(pass, pipeline, vertexType));
-        if (AngelicaConfig.bakeStorageIcons) createItemsProgram(pipeline, vertexType);
         createDepthPrepasses(pipeline, vertexType);
     }
 
     /**
-     * The program for baked item icons, once. A pack whose block entity program can't read the chunk mesh keeps its
-     * terrain, and has its icons drawn with the terrain program.
+     * Whether the pack can draw baked item icons, which takes a block entity program that can read the chunk mesh. No
+     * other program will do: this is the one a pack lights icons with. Asked before any icon is baked.
      */
-    private void createItemsProgram(@Nullable CeleritasTerrainPipeline pipeline, ChunkVertexType vertexType) {
-        if (pipeline == null || programs.containsKey(IrisTerrainPass.GBUFFER_ITEMS)) return;
+    public boolean canDrawItems(RenderPassConfiguration<?> configuration) {
+        dropShadersAfterReload();
+        final CeleritasTerrainPipeline pipeline = currentTerrainPipeline();
+        // Not known yet: the program is built along with the others
+        if (pipeline == null || !shadersCreated) return true;
+        createItemsProgram(pass -> createShaderOrFallBack(pass, pipeline, pass.toTerrainPass(configuration).vertexType()));
+        return programs.get(IrisTerrainPass.GBUFFER_ITEMS) != null;
+    }
+
+    private void createItemsProgram(Function<IrisTerrainPass, GlProgram<ChunkShaderInterface>> create) {
+        if (programs.containsKey(IrisTerrainPass.GBUFFER_ITEMS)) return;
         GlProgram<ChunkShaderInterface> program = null;
         try {
-            program = createShader(IrisTerrainPass.GBUFFER_ITEMS, pipeline, vertexType);
+            program = create.apply(IrisTerrainPass.GBUFFER_ITEMS);
         } catch (RuntimeException e) {
-            Iris.logger.error("The pack's block entity program can't draw baked item icons, so the terrain program does it", e);
+            Iris.logger.error("The pack's block entity program can't draw baked item icons, so icons stay live with this pack", e);
         }
         programs.put(IrisTerrainPass.GBUFFER_ITEMS, program);
     }
@@ -215,6 +224,7 @@ public class IrisCeleritasChunkProgramOverrides {
                     throw new ShaderCompileException(pipeline.getPassInfo(pass).sourceName(), e);
                 }
             }
+            if (AngelicaConfig.bakeStorageIcons) createItemsProgram(create);
         } else {
             deleteShaders();
         }
@@ -228,7 +238,6 @@ public class IrisCeleritasChunkProgramOverrides {
         final ChunkVertexType vertexType = TerrainVertexFormats.forShaders();
         try {
             createShaders(pipeline, pass -> createShaderOrFallBack(pass, pipeline, vertexType));
-            if (AngelicaConfig.bakeStorageIcons) createItemsProgram(pipeline, vertexType);
             createDepthPrepasses(pipeline, vertexType);
         } catch (RuntimeException e) {
             deleteShaders();
@@ -261,12 +270,7 @@ public class IrisCeleritasChunkProgramOverrides {
                 throw new IllegalStateException("Shadow program requested, but shader pack has no shadow pass");
             }
         }
-        final IrisTerrainPass terrainPass = IrisTerrainPass.fromTerrainPass(pass, isShadow);
-        if (terrainPass == IrisTerrainPass.GBUFFER_ITEMS) {
-            createItemsProgram(celeritasPipeline, pass.vertexType());
-            if (programs.get(terrainPass) == null) return programs.get(IrisTerrainPass.GBUFFER_CUTOUT);
-        }
-        return programs.get(terrainPass);
+        return programs.get(IrisTerrainPass.fromTerrainPass(pass, isShadow));
     }
 
     private void dropShadersAfterReload() {

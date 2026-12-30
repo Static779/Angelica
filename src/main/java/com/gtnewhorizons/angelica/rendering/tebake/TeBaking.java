@@ -3,6 +3,8 @@ package com.gtnewhorizons.angelica.rendering.tebake;
 import com.gtnewhorizons.angelica.AngelicaMod;
 import com.gtnewhorizons.angelica.config.AngelicaConfig;
 import com.gtnewhorizons.angelica.mixins.interfaces.ClientChunkList;
+import com.gtnewhorizons.angelica.rendering.celeritas.api.IrisShaderProvider;
+import com.gtnewhorizons.angelica.rendering.celeritas.api.IrisShaderProviderHolder;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
@@ -87,7 +89,7 @@ public final class TeBaking {
     public static void onClientTick() {
         final Minecraft mc = Minecraft.getMinecraft();
         final boolean wasStorage = storage, wasPipes = pipes, wasSkipping = skipEmptyMachines, wasKeeping = keepAmounts;
-        storage = AngelicaConfig.bakeStorageIcons;
+        storage = AngelicaConfig.bakeStorageIcons && packCanDrawIcons();
         pipes = AngelicaConfig.bakePipeBodies;
         skipEmptyMachines = AngelicaConfig.skipEmptyMachineRenderers;
         keepAmounts = AngelicaConfig.bakeKeepsAmounts;
@@ -123,6 +125,11 @@ public final class TeBaking {
         for (int[] box = wanted.poll(); box != null; box = wanted.poll()) {
             if (storage) refreshBox(world, box[0], box[1], box[2], box[3], box[4], box[5], mc.renderGlobal);
         }
+    }
+
+    private static boolean packCanDrawIcons() {
+        final IrisShaderProvider provider = IrisShaderProviderHolder.getProvider();
+        return provider == null || provider.canDrawBakedItems();
     }
 
     /**

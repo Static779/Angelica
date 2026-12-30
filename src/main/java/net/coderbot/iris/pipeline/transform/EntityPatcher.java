@@ -40,7 +40,7 @@ class EntityPatcher {
 	public static void patchBakedItemIds(Transformer transformer, CeleritasTerrainParameters parameters) {
 		final String read;
 		if (parameters.vertexType instanceof IrisQuadRelativeChunkVertexType) {
-			read = "ivec2 iris_icon = iris_ComputeEntity().xy; ";
+			read = "ivec2 iris_icon = iris_ComputeEntity().xy; if (iris_icon.x != -1) iris_icon.x &= 0xFFFF; ";
 		} else {
 			if (parameters.type == ShaderType.VERTEX) transformer.injectVariable("in uint mc_Entity;");
 			read = "ivec2 iris_icon = ivec2(int((mc_Entity >> 1u) & 0xFFFFu) - 1, int(mc_Entity & 1u)); ";

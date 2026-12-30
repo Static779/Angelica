@@ -60,6 +60,11 @@ public class IrisCeleritasShaderProvider implements IrisShaderProvider {
     }
 
     @Override
+    public boolean canDrawBakedItems() {
+        return !isShadersEnabled() || renderPassConfiguration == null || overrides.canDrawItems(renderPassConfiguration);
+    }
+
+    @Override
     public boolean cutoutCoversSolidTargets() {
         return overrides.cutoutCoversSolidTargets();
     }

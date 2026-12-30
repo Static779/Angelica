@@ -1,5 +1,6 @@
 package net.coderbot.iris.celeritas;
 
+import com.gtnewhorizons.angelica.config.AngelicaConfig;
 import com.gtnewhorizons.angelica.glsm.GLCoreTest;
 import com.gtnewhorizons.angelica.glsm.testutil.Reflect;
 import com.gtnewhorizons.angelica.proxy.ClientProxy;
@@ -89,6 +90,33 @@ class IrisCeleritasChunkProgramOverridesTest {
 
         assertInstanceOf(IrisExtendedChunkVertexType.class, TerrainVertexFormats.forShaders());
         assertLeftToTheFirstDraw();
+    }
+
+    @Test
+    void iconsStayLiveWhenThePackCanNotDrawThem() {
+        when(pipeline.getPassInfo(IrisTerrainPass.GBUFFER_ITEMS)).thenThrow(Reflect.allocate(ProgramSamplers.OutOfTextureUnitsException.class));
+        final var before = TerrainVertexFormats.forShaders();
+        AngelicaConfig.bakeStorageIcons = true;
+        try {
+            overrides.prepareShaders(pipeline);
+        } finally {
+            AngelicaConfig.bakeStorageIcons = false;
+        }
+
+        assertEquals(before, TerrainVertexFormats.forShaders(), "the terrain keeps its vertex format");
+        assertEquals(IrisTerrainPass.VALUES.length, programs().size(), "the terrain keeps its programs");
+        final WorldRenderingPipeline world = mock(WorldRenderingPipeline.class);
+        when(world.getCeleritasTerrainPipeline()).thenReturn(pipeline);
+        final PipelineManager manager = mock(PipelineManager.class);
+        when(manager.getPipelineNullable()).thenReturn(world);
+        when(manager.getVersionCounterForSodiumShaderReload()).thenReturn(Reflect.<Integer>get(overrides, "versionCounterForShaderReload"));
+        final Object savedManager = Reflect.getStatic(Iris.class, "pipelineManager");
+        Reflect.setStatic(Iris.class, "pipelineManager", manager);
+        try {
+            assertFalse(overrides.canDrawItems(null));
+        } finally {
+            Reflect.setStatic(Iris.class, "pipelineManager", savedManager);
+        }
     }
 
     @Test

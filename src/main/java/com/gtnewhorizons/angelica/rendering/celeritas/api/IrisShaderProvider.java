@@ -31,6 +31,11 @@ public interface IrisShaderProvider {
         return null;
     }
 
+    /** Whether item icons in the chunk mesh can be drawn. A pack that can't gets them from their renderers, as ever. */
+    default boolean canDrawBakedItems() {
+        return true;
+    }
+
     /** Whether the cutout layer writes every colour target the solid layer writes, so solid blocks hidden behind it can go unlit. */
     default boolean cutoutCoversSolidTargets() {
         return false;

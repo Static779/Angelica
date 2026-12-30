@@ -472,7 +472,7 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Ang
             for (final TerrainRenderPass pass : passes) {
                 final boolean items = pass == AngelicaRenderPassConfiguration.ITEMS_PASS;
                 // An icon lies on the front it is drawn on, so its shadow is that front's shadow.
-                if (items && renderSectionManager.isInShadowPass()) continue;
+                if (items && (renderSectionManager.isInShadowPass() || !renderSectionManager.getRenderLists().hasPass(pass))) continue;
                 final boolean timed = items && TeBudgetLog.active;
                 if (timed) TeBudgetLog.phaseBegin(TeBudgetLog.PH_BAKED_ICONS);
                 final WorldRenderingPipeline pipeline = items ? Iris.getPipelineManager().getPipelineNullable() : null;
