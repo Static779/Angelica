@@ -22,6 +22,7 @@ public final class PendingTesrDraws {
     public static void hold(Pending owner) {
         if (pending != owner) flush();
         pending = owner;
+        TeBudgetLog.queued++;
     }
 
     public static void beforeTileEntity(TileEntity next) {
@@ -41,11 +42,14 @@ public final class PendingTesrDraws {
         final Pending owner = pending;
         if (owner == null) return;
         pending = null;
+        // The held geometry belongs to an earlier tile entity, so the budget log must not charge it to the current one.
+        final long work0 = TeBudgetLog.active ? TeBudgetLog.work() : 0L;
         DepthEcho.beginImmediate();
         try {
             owner.flush();
         } finally {
             DepthEcho.endImmediate();
+            if (TeBudgetLog.active) TeBudgetLog.excludeSince(work0);
         }
     }
 

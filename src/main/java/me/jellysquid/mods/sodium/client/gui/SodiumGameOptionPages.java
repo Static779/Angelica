@@ -757,6 +757,22 @@ public class SodiumGameOptionPages {
                         .setBinding((opts, value) -> AngelicaConfig.terrainDepthPrepass = value,
                             opts -> AngelicaConfig.terrainDepthPrepass)
                         .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.tileEntitySectionCulling"))
+                        .setTooltip(I18n.format("options.angelica.tileEntitySectionCulling.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> AngelicaConfig.tileEntitySectionCulling = value,
+                            opts -> AngelicaConfig.tileEntitySectionCulling)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.tileEntityOcclusion"))
+                        .setTooltip(I18n.format("options.angelica.tileEntityOcclusion.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> AngelicaConfig.tileEntityOcclusion = value,
+                            opts -> AngelicaConfig.tileEntityOcclusion)
+                        .build())
                 .build());
 
             groups.add(OptionGroup.createBuilder()
@@ -767,6 +783,14 @@ public class SodiumGameOptionPages {
                         .setImpact(OptionImpact.LOW)
                         .setBinding((opts, value) -> AngelicaConfig.vramLog = value,
                             opts -> AngelicaConfig.vramLog)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.teBudgetLog"))
+                        .setTooltip(I18n.format("options.angelica.teBudgetLog.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.teBudgetLog = value,
+                            opts -> AngelicaConfig.teBudgetLog)
                         .build())
                 .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
                         .setName(I18n.format("options.angelica.irisLazyRenderTargets"))

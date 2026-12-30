@@ -9,6 +9,7 @@ import com.gtnewhorizons.angelica.glsm.GLSMMatrices;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.LightingSnapshot;
 import com.gtnewhorizons.angelica.glsm.StateSet;
+import com.gtnewhorizons.angelica.rendering.tesr.TeBudgetLog;
 import com.gtnewhorizons.angelica.rendering.tesr.TranslucentPeel;
 import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -67,6 +68,7 @@ public class AngelicaBufferSource implements Groupable {
     }
 
     public SegmentedBufferBuilder getBuffer(RenderLayer type, int blockEntityId) {
+        TeBudgetLog.queued++;
         TranslucentPeel.queued(type, this, type);
         renderOrderManager.begin(type);
         int affinity = affinities.getAndMoveToLast(type);

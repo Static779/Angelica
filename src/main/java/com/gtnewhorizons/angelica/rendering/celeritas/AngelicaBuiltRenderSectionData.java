@@ -20,6 +20,14 @@ public class AngelicaBuiltRenderSectionData extends MinecraftBuiltRenderSectionD
 
     public double maxTeRenderDistSq = Double.POSITIVE_INFINITY;
 
+    /**
+     * Cells drawn as full solid blocks, one row of 16 bits per (y, z), or null if there are none. Left out of
+     * {@link #equals}, which decides whether the visibility search has to run again; the section manager copies it over.
+     */
+    public short[] solidRows;
+    /** Render thread only: large boxes made from {@link #solidRows} here and next door, or null if outdated. */
+    public int[] solidBoxes;
+
     public int cullEpoch = -1;
     public int cullVerdict;
 

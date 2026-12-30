@@ -13,6 +13,7 @@ import com.gtnewhorizons.angelica.rendering.celeritas.iris.BlockRenderContext;
 import com.gtnewhorizons.angelica.rendering.celeritas.iris.ContextAwareChunkVertexEncoder;
 import com.gtnewhorizons.angelica.rendering.celeritas.threading.RenderPassHelper;
 import com.gtnewhorizons.angelica.rendering.celeritas.world.WorldSlice;
+import com.gtnewhorizons.angelica.rendering.teculling.SectionOccluders;
 import com.gtnewhorizons.angelica.rendering.tesr.SectionBuiltBlockEntity;
 import com.gtnewhorizons.angelica.compat.ModStatus;
 import com.gtnewhorizons.angelica.config.AngelicaConfig;
@@ -187,6 +188,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
             double maxTeRenderDistSq = 0;
 
             final RenderBlocks renderBlocks = new RenderBlocks(region);
+            short[] solidRows = null;
 
             for (int y = minY; y < maxY; y++) {
                 if (cancellationToken.isCancelled()) {
@@ -270,6 +272,10 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
 
                         if (block.isOpaqueCube()) {
                             occluder.markOpaque(x, y, z);
+                            if (hidesWhatIsBehind(block, blockTypeIds, canRenderOffThread)) {
+                                if (solidRows == null) solidRows = new short[256];
+                                solidRows[SectionOccluders.rowIndex(y - minY, z - minZ)] |= (short) (1 << (x - minX));
+                            }
                         }
                     }
                 }
@@ -278,6 +284,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
             renderData.visibilityData = occluder.computeVisibilityEncoding();
             renderData.culledBlockEntityBounds = culledBounds.isEmpty() ? AngelicaBuiltRenderSectionData.EMPTY_BOUNDS : culledBounds.toFloatArray();
             renderData.maxTeRenderDistSq = maxTeRenderDistSq;
+            renderData.solidRows = solidRows;
             if (sectionBuilt != null) {
                 renderData.sectionBuilt = sectionBuilt.toArray(new SectionBuiltBlockEntity[0]);
                 renderData.sectionBuiltResults = sectionBuiltResults.toIntArray();
@@ -315,6 +322,20 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
             if (Tracy.ENABLED) Tracy.endZone();
             onExitExecute();
         }
+    }
+
+    /**
+     * Whether an opaque cube is drawn, and with the solid terrain rather than the translucent. {@code isOpaqueCube} is
+     * what already decides that a neighbour's face against it need not be drawn, so a block that lies about it leaves a
+     * visible hole in the world with or without this.
+     */
+    private static boolean hidesWhatIsBehind(Block block, Map<Block, BlockRenderLayer> blockTypeIds, boolean canRenderOffThread) {
+        // Mods' leaves can keep their see-through icon while Fast graphics makes them opaque cubes.
+        if (block.getRenderType() == -1 || block.getMaterial() == net.minecraft.block.material.Material.leaves) return false;
+        final BlockRenderLayer override = blockTypeIds != null ? blockTypeIds.get(block) : null;
+        if (override != null) return override.toVanillaPass() == 0;
+        // Some mods' canRenderInPass records the pass for their renderer, so it is only asked where the mesh asks it.
+        return block.getRenderBlockPass() == 0 && (!canRenderOffThread || block.canRenderInPass(0));
     }
 
     private boolean prescanDeferred(IBlockAccess region, int minX, int minY, int minZ, long[] mask) {

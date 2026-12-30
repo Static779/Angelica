@@ -204,6 +204,7 @@ public final class TesrBatchRenderer {
 
     public void queue(TemplateBuffer template, ResourceLocation texture, TesrMaterial material) {
         if (DepthEcho.replaying() && cannotBlend(material)) return;
+        TeBudgetLog.queued++;
         modelView.set(GLSMMatrices.getModelViewMatrix());
         final int packedLight = currentPackedLight(material);
         final int colorABGR = resolveColor(material);
