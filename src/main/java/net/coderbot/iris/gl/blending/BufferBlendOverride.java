@@ -11,6 +11,11 @@ public class BufferBlendOverride {
 		this.blendMode = blendMode;
 	}
 
+	/** True when this override turns blending on, false when it turns it off. */
+	public boolean blends() {
+		return this.blendMode != null;
+	}
+
 	public void apply() {
 		BlendModeStorage.overrideBufferBlend(this.drawBuffer, this.blendMode);
 	}

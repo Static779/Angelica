@@ -8,7 +8,6 @@ import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
 import com.gtnewhorizons.angelica.mixins.interfaces.SectionRenderDataStorageRegionAccessor;
 import com.gtnewhorizons.angelica.rendering.celeritas.AngelicaRenderPassConfiguration;
 import com.gtnewhorizons.angelica.rendering.celeritas.TerrainDrawStats;
-import lombok.Getter;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.pipeline.ShadowRenderer;
 import org.apache.logging.log4j.LogManager;
@@ -115,7 +114,13 @@ public final class GpuTerrainCuller {
     private boolean translucentReady;
     private ChunkRenderListIterable preparedRenderLists;
     private int totalAppendedEntries;
-    @Getter private boolean computeActiveThisPass;
+    private boolean computeActiveThisPass;
+    /** The current pass is drawn from the CPU's lists, leaving the passes prepared for this frame as they are. */
+    private boolean bypassed;
+
+    public boolean isComputeActiveThisPass() {
+        return computeActiveThisPass && !bypassed;
+    }
 
     private static GpuTerrainCuller activeInstance;
 
@@ -245,6 +250,10 @@ public final class GpuTerrainCuller {
 
     public void endPass() {
         unbindIndirectBuffer();
+        if (bypassed) {
+            bypassed = false;
+            return;
+        }
         currentDrawStart = 0;
         currentDrawCount = 0;
         if (current == secondPass) secondPrepared = false;
@@ -321,6 +330,10 @@ public final class GpuTerrainCuller {
     }
 
     public void beginRenderPass(ChunkRenderMatrices matrices, ChunkRenderListIterable renderLists, TerrainRenderPass renderPass, CameraTransform occlusionCamera, CameraTransform camera, boolean useBlockFaceCulling) {
+        // Baked item icons are a handful of quads per section. Preparing them would throw away the translucent pass,
+        // which was prepared together with the solid one and is drawn after them.
+        bypassed = renderPass == AngelicaRenderPassConfiguration.ITEMS_PASS;
+        if (bypassed) return;
         if (renderLists == preparedRenderLists && renderLists.hasPass(renderPass)) {
             if (renderPass == preparedPrimaryPass && selectPreparedPrimaryPass()) return;
             if (renderPass == AngelicaRenderPassConfiguration.CUTOUT_MIPPED_PASS && selectPreparedSecondPass()) return;

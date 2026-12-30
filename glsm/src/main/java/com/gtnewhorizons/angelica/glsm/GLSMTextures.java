@@ -293,7 +293,7 @@ public final class GLSMTextures {
 
         if (changes) {
             if (activeUnit != 0 || target != GL11.GL_TEXTURE_2D) beforeUncapturedStateChange();
-            if (Tracy.ENABLED) texBindMisses++;
+            texBindMisses++;
             RENDER_BACKEND.bindTexture(target, texture);
             mod(textureUnit).setBinding(texture, target);
             glCtx.generations[GEN_TEXTURE]++;

@@ -1,18 +1,19 @@
 package net.coderbot.iris.compat.dh;
 
 import com.google.common.primitives.Ints;
+import com.gtnewhorizons.angelica.glsm.GLSMEnable;
 import com.gtnewhorizons.angelica.glsm.GLSMPrograms;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.RenderSystem;
 import com.gtnewhorizons.angelica.mixins.interfaces.EntityRendererAccessor;
 import com.seibel.distanthorizons.api.DhApi;
-import com.seibel.distanthorizons.api.objects.DhApiResult;
 import com.seibel.distanthorizons.api.objects.math.DhApiVec3f;
 import net.coderbot.iris.gl.blending.BlendModeOverride;
 import net.coderbot.iris.gl.blending.BufferBlendOverride;
 import net.coderbot.iris.gl.program.ProgramImages;
 import net.coderbot.iris.gl.program.ProgramSamplers;
 import net.coderbot.iris.gl.program.ProgramUniforms;
+import net.coderbot.iris.gl.sampler.GlSampler;
 import net.coderbot.iris.gl.shader.ProgramCreator;
 import net.coderbot.iris.gl.state.FogMode;
 import com.gtnewhorizons.angelica.glsm.texture.TextureType;
@@ -22,6 +23,7 @@ import net.coderbot.iris.pipeline.transform.PatchShaderType;
 import net.coderbot.iris.pipeline.transform.TransformPatcher;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shaderpack.ProgramSource;
+import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import net.coderbot.iris.uniforms.CommonUniforms;
 import net.coderbot.iris.uniforms.builtin.BuiltinReplacementUniforms;
 import net.coderbot.iris.uniforms.custom.CustomUniforms;
@@ -45,6 +47,12 @@ public class IrisLodRenderProgram {
     private final int whitePixelId;
     // Fog/Clip Uniforms
     public final int clipDistanceUniform;
+    // NH Upscale near clip: a pack whose DH terrain program declares nhuDhNearClip writes gl_ClipDistance[0] and has no
+    // discard; while that program is bound, clip distance 0 is on and nhuDhNearClip is 1 (0 = pack clips nothing).
+    private final int nearClipUniform;
+    private boolean nearClipOn;
+    private boolean atlasSamplerBound;
+    private static boolean nearClipEmulatedLogged;
     private final int id;
     private final ProgramUniforms uniforms;
     private final CustomUniforms customUniforms;
@@ -81,6 +89,10 @@ public class IrisLodRenderProgram {
 
         // Fog/Clip Uniforms
         clipDistanceUniform = tryGetUniformLocation2("clipDistance");
+        nearClipUniform = isShadowPass ? -1 : tryGetUniformLocation2("nhuDhNearClip");
+        if (nearClipUniform != -1) {
+            net.coderbot.iris.Iris.logger.info("Distant Horizons: {} cuts near LODs with a clip plane instead of a discard", name);
+        }
     }
 
     public static IrisLodRenderProgram createProgram(String name, boolean isShadowPass, boolean translucent, ProgramSource source, CustomUniforms uniforms, DeferredWorldRenderingPipeline pipeline) {
@@ -127,6 +139,20 @@ public class IrisLodRenderProgram {
     public void bind() {
         GLSMPrograms.glUseProgram(id);
         if (blend != null) blend.apply();
+        if (nearClipUniform != -1) {
+            // Emulated clip distances (GLES, SDL GPU) cannot clip this program: leave nhuDhNearClip at 0, so the pack
+            // writes a clip distance of 1.0 and nothing is cut.
+            if (RenderSystem.isClipDistanceEmulated()) {
+                if (!nearClipEmulatedLogged) {
+                    nearClipEmulatedLogged = true;
+                    net.coderbot.iris.Iris.logger.warn("Distant Horizons: near LOD clip needs real clip distances; this backend emulates them, so near LODs are not cut");
+                }
+            } else {
+                GLSMPrograms.glUniform1f(nearClipUniform, 1.0f);
+                GLSMEnable.glEnable(GL11.GL_CLIP_PLANE0); // = GL_CLIP_DISTANCE0
+                nearClipOn = true;
+            }
+        }
 
         for (BufferBlendOverride override : bufferBlendOverrides) {
             override.apply();
@@ -134,6 +160,14 @@ public class IrisLodRenderProgram {
     }
 
     public void unbind() {
+        if (nearClipOn) {
+            GLSMEnable.glDisable(GL11.GL_CLIP_PLANE0);
+            nearClipOn = false;
+        }
+        if (atlasSamplerBound) {
+            RenderSystem.bindSamplerToUnit(0, 0);
+            atlasSamplerBound = false;
+        }
         GLSMPrograms.glUseProgram(0);
         ProgramUniforms.clearActiveUniforms();
         ProgramSamplers.clearActiveSamplers();
@@ -171,8 +205,15 @@ public class IrisLodRenderProgram {
         images.update();
 
         GLSMPrograms.glUniform1i(dhBlockAtlas, 0);
-        final DhApiResult<Integer> atlas = DhApi.Delayed.renderProxy.getDhBlockRatioAtlasTextureGlId();
-        RenderSystem.bindTextureToUnit(GL11.GL_TEXTURE_2D, 0, atlas.success ? atlas.payload : whitePixelId);
+        final int atlas = DHCompatInternal.getBlockAtlasTextureId();
+        RenderSystem.bindTextureToUnit(GL11.GL_TEXTURE_2D, 0, atlas != 0 ? atlas : whitePixelId);
+        // Same sampler as the near terrain, so LODs get its anisotropic filtering. DH's own texture parameters have none,
+        // which made ground seen at a low angle fall to the blurriest mip and look flat.
+        final GlSampler terrainSampler = atlas != 0 && dhBlockAtlas != -1 ? IrisSamplers.getTerrainSampler(SodiumGameOptions.resolvedAnisotropicFiltering()) : null;
+        if (terrainSampler != null) {
+            RenderSystem.bindSamplerToUnit(0, terrainSampler.getId());
+            atlasSamplerBound = true;
+        }
     }
 
     private void setUniform(int index, float value) {

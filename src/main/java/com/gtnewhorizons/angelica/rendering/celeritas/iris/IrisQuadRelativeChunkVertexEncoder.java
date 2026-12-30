@@ -10,6 +10,7 @@ import static com.gtnewhorizons.angelica.rendering.celeritas.iris.IrisQuadRelati
 import static com.gtnewhorizons.angelica.rendering.celeritas.iris.IrisQuadRelativeChunkVertexType.HEADER_STRIDE;
 import static com.gtnewhorizons.angelica.rendering.celeritas.iris.IrisQuadRelativeChunkVertexType.LIGHT_BITS;
 import static com.gtnewhorizons.angelica.rendering.celeritas.iris.IrisQuadRelativeChunkVertexType.LIGHT_SHIFT;
+import static com.gtnewhorizons.angelica.rendering.celeritas.iris.IrisQuadRelativeChunkVertexType.MATERIAL_OVERRIDE_SHIFT;
 import static com.gtnewhorizons.angelica.rendering.celeritas.iris.IrisQuadRelativeChunkVertexType.RENDER_TYPE_BITS;
 import static com.gtnewhorizons.angelica.rendering.celeritas.iris.IrisQuadRelativeChunkVertexType.RENDER_TYPE_SHIFT;
 
@@ -43,7 +44,8 @@ public final class IrisQuadRelativeChunkVertexEncoder extends IrisChunkVertexEnc
             | (encodeBlockOffset(base.originBlock(2), ctx.localPosZ) << (BLOCK_OFFSET_SHIFT + 2 * BLOCK_OFFSET_BITS))
             | (Math.min(ctx.lightValue & 0xFF, LIGHT_MAX) << LIGHT_SHIFT)
             | ((ctx.renderType & RENDER_TYPE_MASK) << RENDER_TYPE_SHIFT)
-            | ((ctx.blockId & BLOCK_ID_MASK) << BLOCK_ID_SHIFT);
+            | ((ctx.blockId & BLOCK_ID_MASK) << BLOCK_ID_SHIFT)
+            | ((ctx.materialOverride ? 1 : 0) << MATERIAL_OVERRIDE_SHIFT);
 
         final long end = base.writeQuad(ptr, material, vertices, sectionIndex, extension);
 

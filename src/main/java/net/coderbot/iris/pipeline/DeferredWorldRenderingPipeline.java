@@ -60,6 +60,7 @@ import net.coderbot.iris.gl.blending.BufferBlendOverride;
 import net.coderbot.iris.gl.buffer.BuiltShaderStorageInfo;
 import net.coderbot.iris.gl.buffer.ShaderStorageBufferHolder;
 import net.coderbot.iris.gl.framebuffer.GlFramebuffer;
+import net.coderbot.iris.gl.program.ProgramPrelinker;
 import net.coderbot.iris.gl.image.GlImage;
 import net.coderbot.iris.gl.image.ImageHolder;
 import net.coderbot.iris.gl.image.ImageInformation;
@@ -89,6 +90,7 @@ import net.coderbot.iris.rendertarget.IRenderTargetExt;
 import net.coderbot.iris.rendertarget.ParityFlipState;
 import net.coderbot.iris.rendertarget.NativeImageBackedSingleColorTexture;
 import net.coderbot.iris.rendertarget.RenderTargets;
+import net.coderbot.iris.rendertarget.VramLog;
 import net.coderbot.iris.samplers.IrisImages;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shaderpack.CloudSetting;
@@ -572,6 +574,35 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 			Iris.logger.info("[Load #{}] DWRP phase=attribute-join elapsed_ms={}", Iris.getShaderPackLoadId(), String.format("%.1f", (System.nanoTime() - _tLast) / 1_000_000.0));
 			_tLast = System.nanoTime();
 
+			long _tSubmit = 0L;
+			long _tPrelinkSubmitEnd = 0L;
+			if (ProgramPrelinker.ENABLED) {
+				// Link only the (program, availability) pairs the table loop below will actually ask for, using the same
+				// id/source/shadow rules as that loop. Unused combinations and the instanced / wide-line
+				// variants are not linked here. Needs no GL work when the capability is missing (submit returns early).
+				_tSubmit = System.nanoTime();
+				ProgramPrelinker.startPipeline();
+				final Set<Pair<String, InputAvailability>> requestedPairs = new HashSet<>();
+				for (RenderCondition condition : RenderCondition.values()) {
+					for (int packed = 0; packed < InputAvailability.NUM_VALUES; packed++) {
+						final InputAvailability availability = condition == RenderCondition.LINES ? LINE_INPUTS : condition.isShadow() ? SHADOW_INPUTS : InputAvailability.unpack(packed);
+						final ProgramId finalId = gbufferProgramId(ids, condition, availability);
+						final boolean shadowCondition = condition.isShadow();
+						if (shadowCondition && !shadowDirectives.isShadowEnabled().orElse(shadowRenderTargets != null)) continue;
+						final ProgramSource requestedSource = resolver.resolveNullable(finalId);
+						if (requestedSource == null) continue;
+						final Pair<String, InputAvailability> requestedKey = Pair.of(requestedSource.getName(), availability);
+						if (!requestedPairs.add(requestedKey)) continue;
+						final Map<PatchShaderType, String> t = this.attributeTransforms.get(requestedKey);
+						if (t == null) continue;
+						ProgramPrelinker.submit(requestedKey.getLeft(), t.get(PatchShaderType.VERTEX), t.get(PatchShaderType.GEOMETRY),
+							t.get(PatchShaderType.TESS_CONTROL), t.get(PatchShaderType.TESS_EVAL), t.get(PatchShaderType.FRAGMENT));
+					}
+				}
+				Iris.logger.info("[Load #{}] DWRP phase=prelink-submit elapsed_ms={} submitted={}", Iris.getShaderPackLoadId(), String.format("%.1f", (System.nanoTime() - _tSubmit) / 1_000_000.0), ProgramPrelinker.submittedCount());
+				_tPrelinkSubmitEnd = System.nanoTime();
+			}
+
 			for (Map.Entry<Pair<String, InputAvailability>, CompletableFuture<Map<PatchShaderType, String>>> entry : wideLineTransformFutures.entrySet()) {
 				try {
 					this.wideLineTransforms.put(entry.getKey(), entry.getValue().join());
@@ -635,6 +666,10 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 					}
 				});
 			});
+			ProgramPrelinker.drain();
+			if (ProgramPrelinker.ENABLED) {
+				Iris.logger.info("[Load #{}] DWRP phase=prelink-resolve elapsed_ms={}", Iris.getShaderPackLoadId(), String.format("%.1f", (System.nanoTime() - _tPrelinkSubmitEnd) / 1_000_000.0));
+			}
 			Iris.logger.info("[Load #{}] DWRP phase=gbuffer-table elapsed_ms={}", Iris.getShaderPackLoadId(), String.format("%.1f", (System.nanoTime() - _tLast) / 1_000_000.0));
 			_tLast = System.nanoTime();
 			if (shadowRenderTargets == null && shadowDirectives.isShadowEnabled() == OptionalBoolean.TRUE) {
@@ -728,8 +763,10 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 			// must run after all passes are registered (incl. DH), else uniforms only they use (e.g. dhProjection) are dropped and never update
 			this.customUniforms.optimise();
 			constructed = true;
+			logVram("Pipeline built");
 		} catch (Throwable failure) {
 			try {
+				ProgramPrelinker.drain();
 				destroy();
 			} catch (Throwable cleanupFailure) {
 				failure.addSuppressed(cleanupFailure);
@@ -775,6 +812,13 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 
 	private RenderTargets getRenderTargets() {
 		return renderTargets;
+	}
+
+	/** Writes the VRAM report to logs/angelica-vram.log (vramLog toggle). Kept out of prepareRenderTargets so its field reads stay as they were. */
+	private void logVram(String reason) {
+		if (AngelicaConfig.vramLog) {
+			VramLog.report(reason, renderTargets, shadowRenderTargets, customImages);
+		}
 	}
 
 	private void recordSamplerUsage(int mask) {
@@ -1422,6 +1466,27 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 		return customUniforms;
 	}
 
+	/**
+	 * The shadow pass bumped angelica_shadowTerrainGen after this frame's custom uniforms were read. Every pass that
+	 * pushes from here on gets the new value; the pass already bound (the shadow program, bound before the shadow
+	 * renderer runs) is pushed again now, so its draws before its next bind see it too.
+	 */
+	public void onShadowTerrainGenChanged() {
+		customUniforms.refreshInput("angelica_shadowTerrainGen");
+		customUniforms.refreshInput("angelica_shadowContentGen");
+		final Pass pass = current;
+		if (pass == null) return;
+		final Program live = pass.liveProgram;
+		if (live != null && GLSMPrograms.getActiveProgram() == live.getProgramId()) {
+			final boolean suspended = GLStateManager.suspendExitCapture();
+			try {
+				customUniforms.push(live == pass.program ? pass : live);
+			} finally {
+				GLStateManager.resumeExitCapture(suspended);
+			}
+		}
+	}
+
 	public GlFramebuffer createDHFramebuffer(ProgramSource sources, boolean trans) {
 		return renderTargets.createDHFramebuffer(trans ? flippedAfterTranslucent : flippedAfterPrepare,
 			sources.getDirectives().getDrawBuffers());
@@ -1959,6 +2024,8 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 		if (ssboHolder != null) {
 			ssboHolder.destroyBuffers();
 		}
+
+		VramLog.pipelineDestroyed();
 	}
 
 	private void compileInstancedVariants() {
@@ -2018,6 +2085,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 
 	private boolean prepareRenderTargets() {
 		parityState.onFrameStart();
+		VramLog.onFrame();
 		// Make sure we're using texture unit 0 for this.
 		GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0);
 
@@ -2083,6 +2151,8 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 			for (GlImage image : customImages) {
 				image.updateNewSize(main.framebufferWidth, main.framebufferHeight);
 			}
+
+			logVram("Resize");
 
 			// Resize SSBOs if needed
 			if (ssboHolder != null) {

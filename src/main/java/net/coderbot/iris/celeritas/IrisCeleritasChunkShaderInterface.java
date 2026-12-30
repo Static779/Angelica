@@ -1,9 +1,13 @@
 package net.coderbot.iris.celeritas;
 
+import com.gtnewhorizons.angelica.glsm.GLSMBlend;
 import com.gtnewhorizons.angelica.glsm.GLSMRasterizer;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
 import com.gtnewhorizons.angelica.mixins.interfaces.EntityRendererAccessor;
+import com.gtnewhorizons.angelica.rendering.celeritas.AngelicaRenderPassConfiguration;
+import com.gtnewhorizons.angelica.rendering.celeritas.TerrainDepthPrepass;
+import com.gtnewhorizons.angelica.rendering.tebake.IconSheet;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gl.blending.BlendModeOverride;
 import net.coderbot.iris.gl.blending.BufferBlendOverride;
@@ -11,14 +15,18 @@ import net.coderbot.iris.gl.framebuffer.GlFramebuffer;
 import net.coderbot.iris.gl.program.ProgramImages;
 import net.coderbot.iris.gl.program.ProgramSamplers;
 import net.coderbot.iris.gl.program.ProgramUniforms;
+import com.gtnewhorizons.angelica.glsm.shader.UniformType;
 import net.coderbot.iris.pipeline.WorldRenderingPipeline;
+import net.coderbot.iris.pipeline.transform.TerrainPrepassInjector;
 import net.coderbot.iris.samplers.IrisSamplers;
 import net.coderbot.iris.shadows.ShadowRenderingState;
+import net.coderbot.iris.uniforms.SystemTimeUniforms;
 import net.coderbot.iris.uniforms.custom.CustomUniforms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.embeddedt.embeddium.impl.gl.shader.ShaderBindingContext;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformFloat3v;
+import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformInt;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix3f;
 import org.embeddedt.embeddium.impl.gl.shader.uniform.GlUniformMatrix4f;
 import org.embeddedt.embeddium.impl.gl.tessellation.GlPrimitiveType;
@@ -57,6 +65,10 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
     private final GlUniformFloat3v uniformRegionOffset;
     @Nullable
     private final GlUniformMatrix4f uniformLightmapTextureMatrix;
+    @Nullable
+    private final GlUniformInt uniformTerrainPrepass;
+    @Nullable
+    private final GlUniformInt uniformInjectedPrepass;
 
     // Iris program state
     private final ProgramUniforms irisProgramUniforms;
@@ -93,6 +105,9 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         this.uniformNormalMatrix = context.bindUniformIfPresent("iris_NormalMatrix", GlUniformMatrix3f::new);
         this.uniformRegionOffset = context.bindUniformIfPresent("u_RegionOffset", GlUniformFloat3v::new);
         this.uniformLightmapTextureMatrix = context.bindUniformIfPresent("iris_LightmapTextureMatrix", GlUniformMatrix4f::new);
+        // Opt-in for the terrain depth prepass; never offered to shadow programs.
+        this.uniformTerrainPrepass = isShadowPass ? null : context.bindUniformIfPresent(TerrainDepthPrepass.UNIFORM, GlUniformInt::new);
+        this.uniformInjectedPrepass = isShadowPass ? null : context.bindUniformIfPresent(TerrainPrepassInjector.UNIFORM, GlUniformInt::new);
 
         this.chunkFade = new ChunkFadeUniform(context, "iris_ChunkFade");
 
@@ -102,6 +117,8 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         this.customUniforms = customUniforms;
 
         final ProgramUniforms.Builder builder = pipeline.initUniforms(handle);
+        builder.externallyManagedUniform(TerrainDepthPrepass.UNIFORM, UniformType.INT);
+        builder.externallyManagedUniform(TerrainPrepassInjector.UNIFORM, UniformType.INT);
         customUniforms.mapholderToPass(builder, this);
         this.irisProgramUniforms = builder.buildUniforms();
         this.irisProgramSamplers = isShadowPass ? pipeline.initShadowSamplers(handle) : pipeline.initTerrainSamplers(handle);
@@ -125,8 +142,16 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
             uniformLightmapTextureMatrix.set(GLSMTextures.getTextures().getTextureUnitMatrix(1));
         }
 
+        if (uniformTerrainPrepass != null) {
+            uniformTerrainPrepass.setInt(TerrainDepthPrepass.phase());
+        }
+        if (uniformInjectedPrepass != null) {
+            uniformInjectedPrepass.setInt(TerrainDepthPrepass.phase());
+        }
+
         GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + IrisSamplers.ALBEDO_TEXTURE_UNIT);
-        GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, Minecraft.getMinecraft().getTextureMapBlocks().getGlTextureId());
+        GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, pass == AngelicaRenderPassConfiguration.ITEMS_PASS
+            ? IconSheet.texture() : Minecraft.getMinecraft().getTextureMapBlocks().getGlTextureId());
 
         GLSMTextures.glActiveTexture(GL13.GL_TEXTURE0 + IrisSamplers.LIGHTMAP_TEXTURE_UNIT);
         final DynamicTexture lightmapTexture = ((EntityRendererAccessor) Minecraft.getMinecraft().entityRenderer).getLightmapTexture();
@@ -160,6 +185,24 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
         if (Tracy.ENABLED) Tracy.beginZone(Z_IRIS_SETUP_CUSTOM);
         customUniforms.push(this);
         if (Tracy.ENABLED) Tracy.endZone();
+    }
+
+    /** True when the pack's terrain program declares the prepass uniform, i.e. it has a depth-only path. */
+    public boolean supportsDepthPrepass() {
+        return uniformTerrainPrepass != null;
+    }
+
+    /**
+     * Whether terrain drawn with this program right now mixes with what is behind it. Then every layer of overdraw is
+     * part of the picture, and none of it can be skipped.
+     */
+    public boolean blendsTerrain() {
+        if (hasOverrides) {
+            for (final BufferBlendOverride override : bufferBlendOverrides) {
+                if (override.blends()) return true;
+            }
+        }
+        return blendModeOverride != null ? blendModeOverride.blends() : GLSMBlend.isEffectiveBlendEnabled();
     }
 
     @Override
@@ -240,7 +283,7 @@ public class IrisCeleritasChunkShaderInterface implements ChunkShaderInterface {
 
     @Override
     public void setSectionFadeProgress(long timestamp, long[] loadTimes, long newestLoadTime) {
-        chunkFade.set(timestamp, loadTimes, newestLoadTime, fadeDurationNanos);
+        chunkFade.set(TerrainDepthPrepass.fadeTime(timestamp, SystemTimeUniforms.COUNTER.getAsInt()), loadTimes, newestLoadTime, fadeDurationNanos);
     }
 
     @Override

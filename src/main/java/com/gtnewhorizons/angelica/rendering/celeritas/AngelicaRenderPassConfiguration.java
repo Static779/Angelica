@@ -24,13 +24,22 @@ import java.util.Map;
 public class AngelicaRenderPassConfiguration {
 
     public static TerrainRenderPass SOLID_PASS, CUTOUT_MIPPED_PASS, TRANSLUCENT_PASS;
-    public static Material SOLID_MATERIAL, CUTOUT_MIPPED_MATERIAL, CUTOUT_MATERIAL, TRANSLUCENT_MATERIAL;
+    /** Item icons baked by {@code TeBaking}: like cutout terrain, but from {@code IconSheet}, which has no mipmaps. */
+    public static TerrainRenderPass ITEMS_PASS;
+    public static Material SOLID_MATERIAL, CUTOUT_MIPPED_MATERIAL, CUTOUT_MATERIAL, TRANSLUCENT_MATERIAL, ITEMS_MATERIAL;
 
     @Getter
     private static boolean rgssEnabled;
 
     private static TerrainRenderPass.TerrainRenderPassBuilder builderForRenderType(int pass, boolean disableAlphaTest,
         AlphaCutoffParameter alphaCutoff, ChunkVertexType vertexType) {
+        return builderForRenderType(pass, disableAlphaTest, alphaCutoff, vertexType, samplerDefines(rgssEnabled,
+            SodiumGameOptions.usesTerrainTexelSnap(), SodiumGameOptions.effectiveTextureFilterMode().usesAnisotropy(),
+            SodiumGameOptions.terrainMipmapLevels()));
+    }
+
+    private static TerrainRenderPass.TerrainRenderPassBuilder builderForRenderType(int pass, boolean disableAlphaTest,
+        AlphaCutoffParameter alphaCutoff, ChunkVertexType vertexType, Map<String, String> samplerDefines) {
         final TerrainRenderPass.TerrainRenderPassBuilder builder = TerrainRenderPass.builder()
             .pipelineState(new AngelicaPipelineState(pass, disableAlphaTest, alphaCutoff))
             .fragmentDiscard(!disableAlphaTest && alphaCutoff != AlphaCutoffParameter.ZERO)
@@ -38,9 +47,7 @@ public class AngelicaRenderPassConfiguration {
             .chunkFadeInDurationMs(ClientProxy.options().quality.chunkFadeInDuration)
             .primitiveType(FirstVertexQuads.forBackend());
 
-        samplerDefines(rgssEnabled, SodiumGameOptions.usesTerrainTexelSnap(),
-            SodiumGameOptions.effectiveTextureFilterMode().usesAnisotropy(), SodiumGameOptions.terrainMipmapLevels())
-            .forEach(builder::extraDefine);
+        samplerDefines.forEach(builder::extraDefine);
 
         return builder;
     }
@@ -78,6 +85,11 @@ public class AngelicaRenderPassConfiguration {
             .useReverseOrder(false)
             .build();
 
+        ITEMS_PASS = builderForRenderType(0, false, AlphaCutoffParameter.ONE_TENTH, vertexType, samplerDefines(false, false, false, 0))
+            .name("items_cutout")
+            .useReverseOrder(false)
+            .build();
+
         TRANSLUCENT_PASS = builderForRenderType(1, false, translucentCutoff, vertexType)
             .name("translucent")
             .useReverseOrder(true)
@@ -89,11 +101,13 @@ public class AngelicaRenderPassConfiguration {
         SOLID_MATERIAL = new Material(SOLID_PASS, AlphaCutoffParameter.ZERO, true);
         CUTOUT_MIPPED_MATERIAL = new Material(CUTOUT_MIPPED_PASS, AlphaCutoffParameter.HALF, true);
         CUTOUT_MATERIAL = new Material(CUTOUT_MIPPED_PASS, AlphaCutoffParameter.ONE_TENTH, false);
+        ITEMS_MATERIAL = new Material(ITEMS_PASS, AlphaCutoffParameter.ONE_TENTH, false);
 
         final ImmutableListMultimap.Builder<BlockRenderLayer, TerrainRenderPass> vanillaRenderStages = ImmutableListMultimap.builder();
         vanillaRenderStages.put(BlockRenderLayer.SOLID, SOLID_PASS);
         vanillaRenderStages.put(BlockRenderLayer.CUTOUT, CUTOUT_MIPPED_PASS);
         vanillaRenderStages.put(BlockRenderLayer.CUTOUT_MIPPED, CUTOUT_MIPPED_PASS);
+        vanillaRenderStages.put(BlockRenderLayer.CUTOUT_MIPPED, ITEMS_PASS);
         vanillaRenderStages.put(BlockRenderLayer.TRANSLUCENT, TRANSLUCENT_PASS);
 
         // Material lookup by terrain layer

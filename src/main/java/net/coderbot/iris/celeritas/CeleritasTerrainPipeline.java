@@ -51,6 +51,7 @@ public class CeleritasTerrainPipeline {
         private GlFramebuffer framebuffer;
         private BlendModeOverride blendModeOverride;
         private List<BufferBlendOverride> bufferBlendOverrides;
+        private int[] drawBuffers = {0};
 
         private PassInfo() {
             for (PatchShaderType type : PatchShaderType.VALUES) {
@@ -118,7 +119,8 @@ public class CeleritasTerrainPipeline {
                 ImmutableSet<Integer> flipped = pass == IrisTerrainPass.GBUFFER_TRANSLUCENT ? flippedAfterTranslucent : flippedAfterPrepare;
 
                 programSource.ifPresentOrElse(source -> {
-                    passInfo.framebuffer = renderTargets.createGbufferFramebuffer(flipped, source.getDirectives().getDrawBuffers());
+                    passInfo.drawBuffers = source.getDirectives().getDrawBuffers();
+                    passInfo.framebuffer = renderTargets.createGbufferFramebuffer(flipped, passInfo.drawBuffers);
 
                     passInfo.bufferBlendOverrides = new ArrayList<>();
                     source.getDirectives().getBufferBlendOverrides().forEach(information -> {

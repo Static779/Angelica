@@ -72,6 +72,14 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 			}
 		}
 
+		if (ProgramPrelinker.ENABLED) {
+			final int prelinked = ProgramPrelinker.resolve(sources, cacheKey);
+			if (prelinked != 0) {
+				initializeFallbackUniforms(prelinked);
+				return new ProgramBuilder(name, prelinked, reservedTextureUnits).retainAs(sources);
+			}
+		}
+
 		int programId = ProgramCreator.create(name, cacheKey, vertexSource, geometrySource, tessControlSource, tessEvalSource, fragmentSource);
 		initializeFallbackUniforms(programId);
 

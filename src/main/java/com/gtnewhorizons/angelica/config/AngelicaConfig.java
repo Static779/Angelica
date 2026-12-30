@@ -193,6 +193,10 @@ public class AngelicaConfig {
     @Config.RequiresMcRestart
     public static boolean enableTESRSkullCache;
 
+    @Config.Comment("Railcraft tanks: hand only the tank's master block and its valves to the tile entity renderer. The walls and gauges draw nothing there, but Railcraft asks for every one of them in the translucent pass each frame.")
+    @Config.DefaultBoolean(true)
+    public static boolean railcraftTankRenderPassFix;
+
     @Config.Comment("Cache the Thaumcraft jar liquid and batch jar draws")
     @Config.DefaultBoolean(true)
     @Config.RequiresMcRestart
@@ -434,6 +438,172 @@ public class AngelicaConfig {
     @Config.RangeFloat(min = 0f, max = 1.0f)
     public static float shadowGraphHorizonScale;
 
+    @Config.Comment({
+        "Redraw shadow terrain as soon as a nearby chunk section is rebuilt, instead of waiting for the next forced",
+        "redraw (up to 250 ms while the camera is still). Off = old behaviour."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowRefreshOnChunkUpdate;
+
+    @Config.Comment({
+        "Let shader packs that write images in the shadow pass reuse cached shadow terrain, when the pack says its images",
+        "stay valid between frames (angelica.shadowTerrainReuse=true, e.g. a persistent colored-light grid).",
+        "Off = redraw all shadow terrain every frame for those packs (old behaviour). Applies immediately."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowTerrainReuseForImagePacks;
+
+    @Config.Comment({
+        "Also let opted-in packs reuse cached shadow terrain when Angelica turns their shadow-pass voxelization into a",
+        "compute pass (SDL-GPU backend). Without this, that compute pass forces a full shadow terrain redraw every frame.",
+        "Only has an effect while shadowTerrainReuseForImagePacks is on. Applies immediately."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowTerrainReuseWithVoxelCompute;
+
+    @Config.Comment({
+        "Write a once-per-second summary of why shadow terrain was redrawn to logs/angelica-shadow-relay.log",
+        "(the file starts fresh each launch and stops growing at 4 MB)."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowRelayLogging;
+
+    @Config.Comment({
+        "Write a once-per-second summary of chunk-update shadow refreshes to logs/angelica-shadow-refresh.log",
+        "(only for seconds with activity; the file starts fresh each launch and stops growing at 4 MB)."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean shadowRefreshLogging;
+
+    @Config.Comment({
+        "Draw the solid and cutout terrain layers depth-first, then shade only the front-most surface of each pixel.",
+        "Only does anything with a shader pack whose terrain program declares 'uniform int nhTerrainPrepass'",
+        "(0 = normal, 1 = depth-only draw, 2 = colour draw on the stored depth). Switches live, no restart.",
+        "State changes are written to logs/angelica-terrain-prepass.log."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean terrainDepthPrepass;
+
+    @Config.Comment({
+        "With Terrain Depth Prepass on: draw the cutout layer's depth (leaves, grass, crops) before the solid layer, so solid",
+        "surfaces hidden behind foliage are not shaded either; the cutout layer then draws only its colour. Off = the older",
+        "per-layer order (each layer depth then colour). Switches live."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean terrainDepthPrepassCutoutFirst;
+
+    @Config.Comment({
+        "With Terrain Depth Prepass on: give the solid layer its own depth-only draw as well. Measured as no gain (solid",
+        "terrain is drawn front to back, so it hardly overdraws itself) at the cost of a second geometry pass. Switches live."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean terrainDepthPrepassSolid;
+
+    @Config.Comment({
+        "Terrain depth prepass for any shader pack: Angelica adds the depth-only step to the pack's terrain shader itself.",
+        "Terrain is drawn as depth first (all opaque layers), then lit once per visible pixel. A pack where that could",
+        "change the picture is drawn the normal way; logs/angelica-terrain-prepass.log says why, and logs the GPU time of",
+        "each step every ten seconds. Takes the place of a pack's own support while it is on. Switches live, no restart."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean terrainDepthPrepassAuto;
+
+    @Config.Comment({
+        "Write the shader pipeline's VRAM use to logs/angelica-vram.log when a pack loads, on every shader reload and on",
+        "every resize: each colortex target, shadow maps, custom images, a total, and the driver's free-VRAM reading",
+        "(GL_NVX_gpu_memory_info, NVIDIA only). Writes nothing per frame. Applies immediately."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean vramLog;
+
+    @Config.Comment({
+        "Write a tile entity budget to logs/angelica-te-budget.log once a second: per tile entity class, its bounds class,",
+        "how many sit on the never-culled global list, dispatches and empty dispatches in main pass 0, main pass 1, the",
+        "shadow pass and the glow replay, CPU time, GL draw and state calls, and per mod; per phase, CPU and GPU time;",
+        "and a probe of cached render boxes. Costs a little CPU while on, nothing when off. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean teBudgetLog;
+
+    @Config.Comment({
+        "Skip a tile entity whose render box crosses a 16-block section border when none of the sections it touches can be",
+        "seen. Without this such tile entities are drawn even in rooms the terrain itself knows are hidden. Uses the same",
+        "check entities already get. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean tileEntitySectionCulling;
+
+    @Config.Comment({
+        "Skip tile entities that are completely hidden behind solid blocks, for the classes in tileEntityOcclusionClasses.",
+        "Worked out from this frame's own walls, so nothing appears late. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean tileEntityOcclusion;
+
+    @Config.Comment({
+        "Tile entity classes tileEntityOcclusion may skip, as class=margin. Margin is how many blocks the renderer can draw",
+        "outside the block. Only list a class whose renderer always stays inside that and never draws through walls."
+    })
+    @Config.DefaultStringList({
+        "com.jaquadro.minecraft.storagedrawers.block.tile.TileEntityDrawersStandard=0.25",
+        "com.jaquadro.minecraft.storagedrawers.block.tile.TileEntityDrawersComp=0.25",
+        "mcp.mobius.betterbarrels.common.blocks.TileEntityBarrel=0.25",
+        "logisticspipes.pipes.basic.LogisticsTileGenericPipe=0.5"})
+    public static String[] tileEntityOcclusionClasses;
+
+    @Config.Comment({
+        "Put the item icons on Storage Drawers and JABBA barrels into the chunk mesh, so they are not drawn again by a",
+        "renderer every frame. The mesh is rebuilt when the shown item changes, never for an amount. Amounts are left out",
+        "unless bakeKeepsAmounts is on. Icons that move or need their own renderer stay as they were. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean bakeStorageIcons;
+
+    @Config.Comment({
+        "With bakeStorageIcons: still write the amounts on drawers and barrels, from their renderers, every frame.",
+        "Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean bakeKeepsAmounts;
+
+    @Config.Comment({
+        "Put the bodies of Logistics Pipes into the chunk mesh. Items, fluids, signs and gates still come from the pipe's",
+        "renderer. Uses more video memory: a pipe body has 1400 to 2600 corners. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean bakePipeBodies;
+
+    @Config.Comment({
+        "Do not call GregTech's machine renderer for machines it draws nothing for, which is nearly all of them.",
+        "Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean skipEmptyMachineRenderers;
+
+    @Config.Comment({
+        "Distant Horizons LOD textures check: tints every LOD face green where Distant Horizons gave it a block texture",
+        "and magenta where it did not, and writes logs/angelica-dh-textures.log every 10 s (texture counts, DH's texture",
+        "settings, and the blocks that got no texture). Diagnostic only, off by default. Reloads the shader pack when changed."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean dhTexturedLodsDebug;
+
+    @Config.Comment({
+        "Distant Horizons: store ArchitectureCraft shapes in LODs as the block they are made of, instead of the bare shape",
+        "block (which has no texture of its own). Applies to LODs as Distant Horizons rebuilds them; LODs saved earlier",
+        "change when their chunk is next updated. Switches live, no restart."
+    })
+    @Config.DefaultBoolean(true)
+    public static boolean dhArchitectureBlocks;
+
+    @Config.Comment({
+        "Write what happens to each ArchitectureCraft shape on its way into a Distant Horizons LOD to",
+        "logs/angelica-dh-architecture.log: the first 60 shapes with the step each stopped at, and totals at most every",
+        "10 seconds while they move. Nothing goes to the main log. Applies immediately."
+    })
+    @Config.DefaultBoolean(false)
+    public static boolean dhArchitectureLog;
+
     @Config.Comment("ASM transformer exclusion narrowing for mod compatibility. Disable per-mod if narrowing causes class loading issues.")
     public static TransformerCompat transformerCompat = new TransformerCompat();
 
@@ -522,6 +692,20 @@ public class AngelicaConfig {
     @Config.DefaultEnum("OPENGL")
     @Config.RequiresMcRestart
     public static RenderBackendChoice renderBackend;
+
+    @Config.Comment("World render scale in percent. Below 100 the world renders at a lower resolution and is upscaled to the screen; the HUD and menus stay at full resolution. 100 = off. OpenGL backend only.")
+    @Config.DefaultInt(100)
+    @Config.RangeInt(min = 25, max = 100)
+    public static int renderScale;
+
+    @Config.Comment("Filter used to upscale the world when Render Scale is below 100: LINEAR (cheapest) or FSR1 (AMD FidelityFX Super Resolution 1.0, sharper).")
+    @Config.DefaultEnum("FSR1")
+    public static UpscaleFilter upscaleFilter;
+
+    @Config.Comment("FSR 1 sharpening strength, 0-100. 0 turns sharpening off. Only used by the FSR1 upscale filter.")
+    @Config.DefaultInt(80)
+    @Config.RangeInt(min = 0, max = 100)
+    public static int fsrSharpness;
 
     @Config.Comment("SDL GPU driver: AUTO, VULKAN, METAL (macOS), D3D12 (Windows). Vulkan on macOS falls back to Metal when it can't start. -Dangelica.sdlgpu.driver overrides this.")
     @Config.DefaultEnum("AUTO")

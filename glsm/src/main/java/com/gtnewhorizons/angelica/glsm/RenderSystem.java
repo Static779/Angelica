@@ -116,6 +116,8 @@ public class RenderSystem {
 
         BackendManager.init();
 
+        if (ParallelShaderCompile.requested()) ParallelShaderCompile.enable();
+
         try {
             // Force init on client thread
             GLStateManager.LOGGER.info("Celeritas LWJGL service: {}", LWJGLServiceProvider.LWJGL.getClass().getName());

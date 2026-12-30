@@ -1,6 +1,7 @@
 package com.gtnewhorizons.angelica.mixins.early.celeritas.terrain;
 
 import com.gtnewhorizons.angelica.mixins.interfaces.RenderSectionManagerAccessor;
+import org.embeddedt.embeddium.impl.render.chunk.RenderSection;
 import org.embeddedt.embeddium.impl.render.chunk.RenderSectionManager;
 import org.embeddedt.embeddium.impl.render.chunk.compile.ChunkTaskOutput;
 import org.embeddedt.embeddium.impl.render.chunk.compile.executor.ChunkJobResult;
@@ -17,6 +18,11 @@ public class MixinRenderSectionManager implements RenderSectionManagerAccessor {
 
     @Shadow @Final private ConcurrentLinkedDeque<ChunkJobResult<? extends ChunkTaskOutput>> buildResults;
 
+    @Shadow
+    private RenderSection getRenderSection(int x, int y, int z) {
+        throw new AssertionError();
+    }
+
     @Override
     public ConcurrentLinkedDeque<Runnable> angelica$getAsyncSubmittedTasks() {
         return asyncSubmittedTasks;
@@ -25,5 +31,10 @@ public class MixinRenderSectionManager implements RenderSectionManagerAccessor {
     @Override
     public ConcurrentLinkedDeque<ChunkJobResult<? extends ChunkTaskOutput>> angelica$getBuildResults() {
         return buildResults;
+    }
+
+    @Override
+    public RenderSection angelica$getRenderSection(int x, int y, int z) {
+        return getRenderSection(x, y, z);
     }
 }

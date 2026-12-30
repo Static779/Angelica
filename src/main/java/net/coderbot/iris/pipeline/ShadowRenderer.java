@@ -1,6 +1,9 @@
 package net.coderbot.iris.pipeline;
 
 import com.google.common.collect.ImmutableList;
+import com.gtnewhorizons.angelica.api.ShadowTerrainInvalidation;
+import net.coderbot.iris.shadows.ShadowRefreshLog;
+import net.coderbot.iris.shadows.ShadowRelayLog;
 import com.gtnewhorizons.angelica.api.shadows.ShadowCasters;
 import com.gtnewhorizons.angelica.api.shadows.ShadowStage;
 import com.gtnewhorizons.angelica.compat.mojang.Camera;
@@ -9,6 +12,7 @@ import com.gtnewhorizons.angelica.compat.toremove.MatrixStack;
 import com.gtnewhorizons.angelica.config.AngelicaConfig;
 import com.gtnewhorizons.angelica.glsm.GLDebug;
 import com.gtnewhorizons.angelica.glsm.GLSMCurrentAttribs;
+import com.gtnewhorizons.angelica.glsm.GLSMDraws;
 import com.gtnewhorizons.angelica.glsm.GLSMDepthStencilAlpha;
 import com.gtnewhorizons.angelica.glsm.GLSMEnable;
 import com.gtnewhorizons.angelica.glsm.GLSMMatrices;
@@ -23,6 +27,7 @@ import com.gtnewhorizons.angelica.rendering.tesr.EntityShadowReplay;
 import com.gtnewhorizons.angelica.rendering.tesr.ModelPartBatcher;
 import com.gtnewhorizons.angelica.rendering.tesr.PendingTesrDraws;
 import com.gtnewhorizons.angelica.rendering.tesr.SectionBuiltBlockEntity;
+import com.gtnewhorizons.angelica.rendering.tesr.TeBudgetLog;
 import com.gtnewhorizons.angelica.rendering.tesr.TesrBatchRenderer;
 import com.gtnewhorizons.angelica.rendering.tesr.TileEntityLight;
 import com.gtnewhorizons.angelica.glsm.RenderSystem;
@@ -184,6 +189,15 @@ public class ShadowRenderer {
 	private static final long SHADOW_RELAY_MAX_AGE_NANOS = 250_000_000L;
 
 	public static boolean SHADOW_TERRAIN_RELAID = true;
+	/** +1 every time solid shadow terrain is redrawn. Exposed to packs as angelica_shadowTerrainGen. */
+	public static int SHADOW_TERRAIN_GEN;
+	/**
+	 * +1 on a solid shadow terrain redraw that may draw different blocks than the last one: a section near the shadow
+	 * map was rebuilt, emptied or unloaded since the last redraw (new sections report a rebuild too), or the
+	 * shadow targets are new. Redraws only for the sun angle, new shadow lists or the max age leave it alone. Exposed
+	 * to packs as angelica_shadowContentGen; 0 until the first such redraw. Changes only together with SHADOW_TERRAIN_GEN.
+	 */
+	public static int SHADOW_CONTENT_GEN;
 	private static float activeShadowAngle = Float.NaN;
 
 	private final FrustumCaches terrainFrustumCaches = new FrustumCaches();
@@ -233,6 +247,7 @@ public class ShadowRenderer {
 		this.shouldRenderBlockEntities = shadowDirectives.shouldRenderBlockEntities();
 		this.shouldRenderLightBlockEntities = shadowDirectives.shouldRenderLightBlockEntities();
 		this.shouldRenderDH = shadowDirectives.isDhShadowEnabled().orElse(false);
+		this.packAllowsTerrainReuse = directives.allowsShadowTerrainReuse();
 		this.packUsesShadowtex1 = packUsesShadowtex1;
 
 		this.compositeRenderer = compositeRenderer;
@@ -275,9 +290,40 @@ public class ShadowRenderer {
 	}
 
 	private boolean shadowWritesImages;
+	private final boolean packAllowsTerrainReuse;
 
 	public boolean shadowTerrainAlwaysRelays() {
-		return !shouldRenderTerrain || voxelizationActive() || shadowWritesImages;
+		return alwaysRelayReason() != ShadowRelayLog.Always.NONE;
+	}
+
+	/** Why every shadow pass must redraw terrain, or NONE when the cached snapshot may be reused. */
+	private ShadowRelayLog.Always alwaysRelayReason() {
+		if (!shouldRenderTerrain) return ShadowRelayLog.Always.PACK_DISABLES_TERRAIN;
+		final boolean reuseAllowed = packAllowsTerrainReuse && AngelicaConfig.shadowTerrainReuseForImagePacks;
+		// SDL-GPU turns shadow-pass voxelization into a compute pass that runs while terrain is drawn. A pack that keeps
+		// its voxel grid between frames (and opted in) is fine with that pass running only on redraws.
+		if (voxelizationActive() && !(reuseAllowed && AngelicaConfig.shadowTerrainReuseWithVoxelCompute)) {
+			if (!packAllowsTerrainReuse) return ShadowRelayLog.Always.VOXEL_COMPUTE_NO_PACK_OPT_IN;
+			if (!AngelicaConfig.shadowTerrainReuseForImagePacks) return ShadowRelayLog.Always.VOXEL_COMPUTE_REUSE_OFF;
+			return ShadowRelayLog.Always.VOXEL_COMPUTE_TOGGLE_OFF;
+		}
+		if (shadowWritesImages && !reuseAllowed) {
+			return packAllowsTerrainReuse ? ShadowRelayLog.Always.IMAGES_REUSE_OFF : ShadowRelayLog.Always.IMAGES_NO_PACK_OPT_IN;
+		}
+		return ShadowRelayLog.Always.NONE;
+	}
+
+	private int relayStateBits() {
+		int bits = 0;
+		if (shouldRenderTerrain) bits |= ShadowRelayLog.S_TERRAIN;
+		if (shadowWritesImages) bits |= ShadowRelayLog.S_IMAGES;
+		if (packAllowsTerrainReuse) bits |= ShadowRelayLog.S_PACK_OPT_IN;
+		if (voxelizationActive()) bits |= ShadowRelayLog.S_VOXEL_COMPUTE;
+		if (!RenderSystem.isOpenGL()) bits |= ShadowRelayLog.S_SDL_GPU;
+		if (AngelicaConfig.shadowTerrainReuseForImagePacks) bits |= ShadowRelayLog.S_REUSE_TOGGLE;
+		if (AngelicaConfig.shadowTerrainReuseWithVoxelCompute) bits |= ShadowRelayLog.S_VOXEL_TOGGLE;
+		if (ShadowTerrainInvalidation.isExternallyGated()) bits |= ShadowRelayLog.S_EXTERNAL_GATE;
+		return bits;
 	}
 
 	public static boolean shadowGraphGateIsNotBypassed() {
@@ -788,6 +834,17 @@ public class ShadowRenderer {
 	}
 
     private boolean renderTileEntity(TileEntity tile, double cameraX, double cameraY, double cameraZ, float partialTicks) {
+        if (!TeBudgetLog.active) {
+            return renderTileEntity0(tile, cameraX, cameraY, cameraZ, partialTicks);
+        }
+        final long t0 = System.nanoTime(), w0 = TeBudgetLog.work(), d0 = GLSMDraws.drawCalls, s0 = TeBudgetLog.stateCalls();
+        final boolean drawn = renderTileEntity0(tile, cameraX, cameraY, cameraZ, partialTicks);
+        if (drawn) TeBudgetLog.record(tile, TeBudgetLog.SHADOW, t0, w0, d0, s0);
+        return drawn;
+    }
+
+    /** @return false when a cheap check skipped the tile entity, so nothing was asked to draw */
+    private boolean renderTileEntity0(TileEntity tile, double cameraX, double cameraY, double cameraZ, float partialTicks) {
         final double distSq = tile.getDistanceFrom(cameraX, cameraY, cameraZ);
         if (distSq >= tile.getMaxRenderDistanceSquared()) {
             return false;
@@ -809,6 +866,7 @@ public class ShadowRenderer {
         }
         if (tile instanceof SectionBuiltBlockEntity built && built.angelica$drawBuilt(
             (double) tile.xCoord - cameraX, (double) tile.yCoord - cameraY, (double) tile.zCoord - cameraZ)) {
+            TeBudgetLog.builtDraw = true;
             return true;
         }
         final World world = tile.getWorldObj();
@@ -835,6 +893,8 @@ public class ShadowRenderer {
 
 	private void renderTileEntities(Object bufferSource, MatrixStack modelView, double cameraX, double cameraY, double cameraZ, float partialTicks, boolean hasEntityFrustum, boolean lightsOnly) {
 		profiler.startSection("iris_shadow_build_blockentities");
+		final boolean budget = TeBudgetLog.active;
+		if (budget) TeBudgetLog.phaseBegin(TeBudgetLog.PH_SHADOW);
 
 		int shadowTileEntities = 0;
 		BoxCuller culler = null;
@@ -891,6 +951,7 @@ public class ShadowRenderer {
         GLSMMatrices.glPopMatrix();
 
 		renderedShadowTileEntities = shadowTileEntities;
+		if (budget) TeBudgetLog.phaseEnd(TeBudgetLog.PH_SHADOW);
 
 		profiler.endSection();
 	}
@@ -964,16 +1025,36 @@ public class ShadowRenderer {
 			lastGraphShadowAngle = currentShadowAngle;
 		}
 
-		final boolean alwaysRelay = shadowTerrainAlwaysRelays();
+		final ShadowRelayLog.Always alwaysReason = alwaysRelayReason();
+		final boolean alwaysRelay = alwaysReason != ShadowRelayLog.Always.NONE;
 		final long frameNanos = System.nanoTime();
 		final boolean shadowGraphDirty = rsm.isShadowGraphDirty();
 
-		final boolean relayTerrain = alwaysRelay
-			|| !targets.isTerrainSnapshotValid()
+		// Consumed every pass, so a rebuild reported while another trigger already relays doesn't cause a second redraw.
+		final boolean chunkRebuilt = ShadowTerrainInvalidation.consumeStale();
+		final boolean snapshotInvalid = !targets.isTerrainSnapshotValid();
+		final boolean ageExpired = !ShadowTerrainInvalidation.isExternallyGated() && frameNanos - lastRelayNanos >= SHADOW_RELAY_MAX_AGE_NANOS;
+		final boolean otherTrigger = alwaysRelay
+			|| snapshotInvalid
 			|| newShadowLists
 			|| shadowGraphDirty
-			|| frameNanos - lastRelayNanos >= SHADOW_RELAY_MAX_AGE_NANOS;
+			|| ageExpired;
+		final boolean relayTerrain = otherTrigger || chunkRebuilt;
+		ShadowRefreshLog.pass(chunkRebuilt, otherTrigger);
+		if (AngelicaConfig.shadowRelayLogging) {
+			ShadowRelayLog.pass(relayStateBits(), alwaysReason, chunkRebuilt, snapshotInvalid, newShadowLists, shadowGraphDirty, ageExpired, relayTerrain);
+		}
 		if (relayTerrain) {
+			SHADOW_TERRAIN_GEN++;
+			// Consumed only by a redraw, so a section rebuilt between redraws counts at the redraw that draws it.
+			if (ShadowTerrainInvalidation.consumeContentChanged() || targets.isTerrainLost()) {
+				SHADOW_CONTENT_GEN++;
+			}
+			// Custom uniforms are read once at the start of the frame, so every program would otherwise draw this
+			// redraw's terrain, and read it back for the rest of the frame, with the previous generation.
+			if (Iris.getPipelineManager().getPipelineNullable() instanceof DeferredWorldRenderingPipeline deferred) {
+				deferred.onShadowTerrainGenChanged();
+			}
 			// New lists draw at the angle they were searched at, unless the gate already wants a newer search.
 			relayShadowAngle = newShadowLists && !shadowGraphDirty ? searchedShadowAngle : currentShadowAngle;
 		}
@@ -1013,6 +1094,7 @@ public class ShadowRenderer {
 
 		// Center the frustum on the player position
 		terrainFrustumHolder.getFrustum().setPosition(entityX, entityY, entityZ);
+		ShadowTerrainInvalidation.setShadowCenter(entityX, entityY, entityZ, halfPlaneLength);
 
 		profiler.endSection();
 
@@ -1053,7 +1135,9 @@ public class ShadowRenderer {
 				renderSolidShadowTerrain(mc, rg, playerCamera);
 			}
 			lastRelayNanos = frameNanos;
-			final boolean nextPassRelays = alwaysRelay || shadowSearchPending || rsm.isShadowGraphDirty();
+			// An external gate ignores the search and the graph, and redraws whenever there is no copy to reuse.
+			final boolean nextPassRelays = alwaysRelay
+				|| !ShadowTerrainInvalidation.isExternallyGated() && (shadowSearchPending || rsm.isShadowGraphDirty());
 			if (nextPassRelays) {
 				targets.discardTerrainSnapshot();
 			} else {

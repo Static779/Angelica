@@ -21,6 +21,13 @@ import java.util.Locale;
 public class GlShader extends GlResource {
     private static final Logger LOGGER = LogManager.getLogger("GlShader");
 
+    /**
+     * Client-thread-confined. While set, createShader skips the info-log and GL_COMPILE_STATUS queries so the driver can
+     * keep compiling asynchronously; the caller (ProgramPrelinker) checks the link status instead. Only ever set by
+     * ProgramPrelinker, so with iris.prelink off createShader behaves as before.
+     */
+    public static boolean DEFER_STATUS;
+
     private final String name;
 
     public GlShader(ShaderType type, String name, String src) {
@@ -38,6 +45,10 @@ public class GlShader extends GlResource {
 		GLSMPrograms.glCompileShader(handle);
 
 		GLDebug.nameObject(KHRDebug.GL_SHADER, handle, name + "(" + type.name().toLowerCase(Locale.ROOT) + ")");
+
+		if (DEFER_STATUS) {
+			return handle;
+		}
 
 		String log = RenderSystem.getShaderInfoLog(handle);
 

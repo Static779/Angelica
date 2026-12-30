@@ -357,6 +357,7 @@ public class TessellatorStreamingDrawer {
             final int[] orphanVAOs = lineQuads ? vaos.lineQuadOrphanVAOs : vaos.orphanVAOs;
             ensureVAO(persistentVAOs, orphanVAOs, flags, format);
 
+            GLSMDraws.otherWork++;
             if (Tracy.ENABLED) {
                 streamedBytes += packed.remaining();
                 streamDraws++;

@@ -21,6 +21,8 @@ public class IrisQuadRelativeChunkVertexType implements ChunkVertexType {
     public static final int RENDER_TYPE_BITS = 1;
     public static final int BLOCK_ID_SHIFT = RENDER_TYPE_SHIFT + RENDER_TYPE_BITS;
     public static final int BLOCK_ID_BITS = 16;
+    /** Set on geometry drawn under Iris.setShaderMaterialOverride (LittleTiles tiles). Last free bit of the 28-bit extension. */
+    public static final int MATERIAL_OVERRIDE_SHIFT = BLOCK_ID_SHIFT + BLOCK_ID_BITS;
 
     public static final int HEADER_STRIDE = QuadRelativeChunkVertex.HEADER_STRIDE + 12;
 
@@ -55,6 +57,7 @@ public class IrisQuadRelativeChunkVertexType implements ChunkVertexType {
         defines.put("IRIS_RENDER_TYPE_BITS", RENDER_TYPE_BITS + "u");
         defines.put("IRIS_BLOCK_ID_SHIFT", BLOCK_ID_SHIFT + "u");
         defines.put("IRIS_BLOCK_ID_BITS", BLOCK_ID_BITS + "u");
+        defines.put("IRIS_MATERIAL_OVERRIDE_SHIFT", MATERIAL_OVERRIDE_SHIFT + "u");
         return defines;
     }
 

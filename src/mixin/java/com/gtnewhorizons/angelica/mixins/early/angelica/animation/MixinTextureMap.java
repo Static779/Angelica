@@ -3,6 +3,7 @@ package com.gtnewhorizons.angelica.mixins.early.angelica.animation;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.mixins.interfaces.IPatchedTextureAtlasSprite;
 import com.gtnewhorizons.angelica.proxy.ClientProxy;
+import jss.notfine.util.AnimationToggles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -34,9 +35,15 @@ public abstract class MixinTextureMap extends AbstractTexture {
         Minecraft.getMinecraft().mcProfiler.startSection("updateAnimations");
         GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, this.getGlTextureId());
 
+        AnimationToggles.refresh();
+        final boolean filter = !AnimationToggles.allEnabled();
         final int size = listAnimatedSprites.size();
         for (int i = 0; i < size; i++) {
-            ((IPatchedTextureAtlasSprite) listAnimatedSprites.get(i)).angelica$tickAnimation(renderVisible);
+            final TextureAtlasSprite sprite = listAnimatedSprites.get(i);
+            if (filter && !AnimationToggles.shouldAnimate(sprite)) {
+                continue;
+            }
+            ((IPatchedTextureAtlasSprite) sprite).angelica$tickAnimation(renderVisible);
         }
         Minecraft.getMinecraft().mcProfiler.endSection();
     }

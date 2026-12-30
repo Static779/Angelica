@@ -2,6 +2,7 @@ package me.flashyreese.mods.reeses_sodium_options.client.gui;
 
 import com.gtnewhorizons.angelica.client.gui.CompatibilityOptionPages;
 import com.gtnewhorizons.angelica.client.gui.DynamicLightsOptionPages;
+import com.gtnewhorizons.angelica.client.gui.ExtrasOptionPages;
 import com.gtnewhorizons.angelica.client.gui.FontConfigScreen;
 import com.gtnewhorizons.angelica.client.gui.ModOptionPages;
 import com.gtnewhorizons.angelica.client.gui.RendererOptionPages;
@@ -80,6 +81,7 @@ public class ReeseSodiumVideoOptionsScreen extends ScrollableGuiScreen {
         this.pages.add(SodiumGameOptionPages.performance());
         this.pages.add(SodiumGameOptionPages.fpsReducer());
         this.pages.add(SodiumGameOptionPages.appearance());
+        this.pages.add(ExtrasOptionPages.extras());
         this.pages.add(SodiumGameOptionPages.text());
         this.pages.add(CompatibilityOptionPages.compatibility(precisePosition));
 

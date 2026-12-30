@@ -48,6 +48,7 @@ import com.gtnewhorizons.angelica.config.AngelicaConfig;
 import com.gtnewhorizons.angelica.rendering.TileEntityRenderBoundsRegistry;
 import com.gtnewhorizons.angelica.rendering.tesr.AngelicaTesrMeshCache;
 import com.gtnewhorizons.angelica.rendering.tesr.EntityTextureAtlas;
+import com.gtnewhorizons.angelica.rendering.tebake.TeBaking;
 import com.gtnewhorizons.angelica.rendering.tesr.TesrLightCache;
 import com.gtnewhorizons.angelica.config.CompatConfig;
 import com.gtnewhorizons.angelica.config.ConfigMigrator;
@@ -148,6 +149,7 @@ public final class ClientProxy extends CommonProxy {
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new EmissiveTextureAutoloader());
         MinecraftForge.EVENT_BUS.register(new AngelicaTesrMeshCache.ReloadListener());
+        MinecraftForge.EVENT_BUS.register(new TeBaking.Listener());
         ModelRegistry.registerModid(MOD_ID);
         blockError = new BlockError();
         if (AngelicaConfig.enableTestBlocks) {
@@ -364,6 +366,7 @@ public final class ClientProxy extends CommonProxy {
         }
         DebugScreen.onClientTickEnd();
         TesrLightCache.onClientTick();
+        TeBaking.onClientTick();
         if (mc.theWorld != null) {
             CloudRenderer.getCloudRenderer().checkSettings();
         }

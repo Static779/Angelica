@@ -40,6 +40,7 @@ public class PackDirectives {
 	private boolean separateAo;
 	private boolean breaksAnisotropy;
 	private boolean voxelizeLightBlocks;
+	private boolean shadowTerrainReuse;
 	private boolean separateEntityDraws;
 	private boolean frustumCulling;
 	private boolean occlusionCulling;
@@ -87,6 +88,7 @@ public class PackDirectives {
 		separateAo = properties.getSeparateAo().orElse(false);
 		breaksAnisotropy = properties.getBreaksAnisotropy().orElse(false);
 		voxelizeLightBlocks = properties.getVoxelizeLightBlocks().orElse(false);
+		shadowTerrainReuse = properties.getShadowTerrainReuse().orElse(false);
 		separateEntityDraws = properties.getSeparateEntityDraws().orElse(false);
 		frustumCulling = properties.getFrustumCulling().orElse(true);
 		occlusionCulling = properties.getOcclusionCulling().orElse(true);
@@ -109,6 +111,7 @@ public class PackDirectives {
 		separateAo = directives.separateAo;
 		breaksAnisotropy = directives.breaksAnisotropy;
 		voxelizeLightBlocks = directives.voxelizeLightBlocks;
+		shadowTerrainReuse = directives.shadowTerrainReuse;
 		separateEntityDraws = directives.separateEntityDraws;
 		frustumCulling = directives.frustumCulling;
 		occlusionCulling = directives.occlusionCulling;
@@ -168,6 +171,11 @@ public class PackDirectives {
 
 	public boolean shouldVoxelizeLightBlocks() {
 		return voxelizeLightBlocks;
+	}
+
+	/** True when the pack declares angelica.shadowTerrainReuse=true: its shadow-pass images stay valid without a terrain redraw. */
+	public boolean allowsShadowTerrainReuse() {
+		return shadowTerrainReuse;
 	}
 
 	public boolean shouldUseSeparateEntityDraws() {

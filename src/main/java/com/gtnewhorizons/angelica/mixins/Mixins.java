@@ -97,6 +97,44 @@ public enum Mixins implements IMixins {
         .addClientMixins("client.railcraft.MixinRenderBlockLamp")
     ),
 
+    RAILCRAFT_TANK_RENDER_PASS(new MixinBuilder("Only hand Railcraft tank masters and valves to the tile entity renderer")
+        .setPhase(Phase.LATE)
+        .addRequiredMod(TargetedMod.RAILCRAFT)
+        .addClientMixins("client.railcraft.MixinTileTankBase")
+    ),
+
+    BAKE_STORAGE_DRAWERS(new MixinBuilder("Bake Storage Drawers item icons into the chunk mesh")
+        .setPhase(Phase.LATE)
+        .addRequiredMod(TargetedMod.STORAGE_DRAWERS)
+        .addClientMixins(
+            "client.storagedrawers.MixinBlockDrawers_Baking"
+            , "client.storagedrawers.MixinTileEntityDrawers_Baking"
+            , "client.storagedrawers.MixinTileEntityDrawersComp_Baking"
+            , "client.storagedrawers.MixinTileEntityDrawersRenderer_Baking"
+        )
+    ),
+
+    BAKE_JABBA_BARRELS(new MixinBuilder("Bake JABBA barrel item icons into the chunk mesh")
+        .setPhase(Phase.LATE)
+        .addRequiredMod(TargetedMod.JABBA)
+        .addClientMixins(
+            "client.jabba.MixinBarrelMessages_Baking"
+            , "client.jabba.MixinTileEntityBarrel_Baking"
+            , "client.jabba.MixinTileEntityBarrelRenderer_Baking"
+        )
+    ),
+
+    BAKE_LOGISTICS_PIPES(new MixinBuilder("Bake Logistics Pipes bodies into the chunk mesh")
+        .setPhase(Phase.LATE)
+        .addRequiredMod(TargetedMod.LOGISTICS_PIPES)
+        .addClientMixins(
+            "client.logisticspipes.MixinLogisticsNewPipeWorldRenderer_Baking"
+            , "client.logisticspipes.MixinLogisticsNewRenderPipe_Baking"
+            , "client.logisticspipes.MixinLogisticsPipeWorldRenderer_Baking"
+            , "client.logisticspipes.MixinLogisticsTileGenericPipe_Baking"
+        )
+    ),
+
     BOTANIA_DEBUG_SCREEN(new MixinBuilder("Move Botania's F3 text into its own debug screen group")
         .setPhase(Phase.LATE)
         .addRequiredMod(TargetedMod.BOTANIA)
@@ -690,6 +728,13 @@ public enum Mixins implements IMixins {
             "angelica.blur.MixinGuiScreen_MenuBlur"
         )),
 
+    ANGELICA_RESOLUTION_SCALING(new MixinBuilder("Render the world below screen resolution and upscale it")
+        .setPhase(Phase.EARLY)
+        .addClientMixins(
+            "angelica.upscale.MixinEntityRenderer_ResolutionScaling",
+            "angelica.upscale.MixinMinecraft_ResolutionScaling"
+        )),
+
     ANGELICA_FPS_REDUCER(new MixinBuilder("Reduce frame rate and volume while unfocused, minimized, or idle")
         .setPhase(Phase.EARLY)
         .addClientMixins(
@@ -832,7 +877,14 @@ public enum Mixins implements IMixins {
             "toggle.MixinRender",
             "toggle.MixinRenderItem",
 
-            "interpolatedtexturemap.MixinTextureMap"
+            "interpolatedtexturemap.MixinTextureMap",
+
+            "extras.MixinEffectRenderer",
+            "extras.MixinGuiAchievement",
+            "extras.MixinRenderEnchantmentTable",
+            "extras.MixinRenderItemFrame",
+            "extras.MixinRenderPainting",
+            "extras.MixinTileEntityBeaconRenderer"
         ))
     ),
     BETTER_FACE_CULLING(new MixinBuilder()

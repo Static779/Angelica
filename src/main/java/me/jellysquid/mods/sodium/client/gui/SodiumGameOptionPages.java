@@ -21,6 +21,7 @@ import com.gtnewhorizons.angelica.rendering.FpsReducer;
 import com.gtnewhorizons.angelica.rendering.celeritas.MultiDrawModeResolver;
 import com.gtnewhorizons.angelica.rendering.culling.GpuCulling;
 import com.gtnewhorizons.angelica.config.GpuCullingMode;
+import com.gtnewhorizons.angelica.config.UpscaleFilter;
 import com.gtnewhorizons.angelica.glsm.GLStateManager;
 import com.gtnewhorizons.angelica.rendering.celeritas.TerrainVertexFormats;
 import cpw.mods.fml.common.Optional.Method;
@@ -689,9 +690,151 @@ public class SodiumGameOptionPages {
             shadowGraphHorizonScale.iris$dynamicallyEnable(
                 () -> ShadowRenderer.shadowGraphGateIsNotBypassed() && shadowGraphAngleDelta.getValue() != 0);
 
+            final OptionImpl<AngelicaConfig, Boolean> shadowTerrainReuse =
+                OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowTerrainReuseForImagePacks"))
+                        .setTooltip(I18n.format("options.angelica.shadowTerrainReuseForImagePacks.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowTerrainReuseForImagePacks = value,
+                            opts -> AngelicaConfig.shadowTerrainReuseForImagePacks)
+                        .build();
+
             groups.add(OptionGroup.createBuilder()
                 .add(shadowGraphAngleDelta)
                 .add(shadowGraphHorizonScale)
+                .add(shadowTerrainReuse)
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowTerrainReuseWithVoxelCompute"))
+                        .setTooltip(I18n.format("options.angelica.shadowTerrainReuseWithVoxelCompute.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowTerrainReuseWithVoxelCompute = value,
+                            opts -> AngelicaConfig.shadowTerrainReuseWithVoxelCompute)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.dhTexturedLodsDebug"))
+                        .setTooltip(I18n.format("options.angelica.dhTexturedLodsDebug.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.dhTexturedLodsDebug = value,
+                            opts -> AngelicaConfig.dhTexturedLodsDebug)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.dhArchitectureBlocks"))
+                        .setTooltip(I18n.format("options.angelica.dhArchitectureBlocks.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.dhArchitectureBlocks = value,
+                            opts -> AngelicaConfig.dhArchitectureBlocks)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowRelayLogging"))
+                        .setTooltip(I18n.format("options.angelica.shadowRelayLogging.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowRelayLogging = value,
+                            opts -> AngelicaConfig.shadowRelayLogging)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowRefreshOnChunkUpdate"))
+                        .setTooltip(I18n.format("options.angelica.shadowRefreshOnChunkUpdate.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowRefreshOnChunkUpdate = value,
+                            opts -> AngelicaConfig.shadowRefreshOnChunkUpdate)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.shadowRefreshLogging"))
+                        .setTooltip(I18n.format("options.angelica.shadowRefreshLogging.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.shadowRefreshLogging = value,
+                            opts -> AngelicaConfig.shadowRefreshLogging)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.terrainDepthPrepass"))
+                        .setTooltip(I18n.format("options.angelica.terrainDepthPrepass.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.terrainDepthPrepass = value,
+                            opts -> AngelicaConfig.terrainDepthPrepass)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.terrainDepthPrepassAuto"))
+                        .setTooltip(I18n.format("options.angelica.terrainDepthPrepassAuto.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.terrainDepthPrepassAuto = value,
+                            opts -> AngelicaConfig.terrainDepthPrepassAuto)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.tileEntitySectionCulling"))
+                        .setTooltip(I18n.format("options.angelica.tileEntitySectionCulling.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> AngelicaConfig.tileEntitySectionCulling = value,
+                            opts -> AngelicaConfig.tileEntitySectionCulling)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.tileEntityOcclusion"))
+                        .setTooltip(I18n.format("options.angelica.tileEntityOcclusion.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> AngelicaConfig.tileEntityOcclusion = value,
+                            opts -> AngelicaConfig.tileEntityOcclusion)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.bakeStorageIcons"))
+                        .setTooltip(I18n.format("options.angelica.bakeStorageIcons.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.bakeStorageIcons = value,
+                            opts -> AngelicaConfig.bakeStorageIcons)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.bakeKeepsAmounts"))
+                        .setTooltip(I18n.format("options.angelica.bakeKeepsAmounts.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> AngelicaConfig.bakeKeepsAmounts = value,
+                            opts -> AngelicaConfig.bakeKeepsAmounts)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.bakePipeBodies"))
+                        .setTooltip(I18n.format("options.angelica.bakePipeBodies.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.bakePipeBodies = value,
+                            opts -> AngelicaConfig.bakePipeBodies)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.skipEmptyMachineRenderers"))
+                        .setTooltip(I18n.format("options.angelica.skipEmptyMachineRenderers.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setBinding((opts, value) -> AngelicaConfig.skipEmptyMachineRenderers = value,
+                            opts -> AngelicaConfig.skipEmptyMachineRenderers)
+                        .build())
+                .build());
+
+            groups.add(OptionGroup.createBuilder()
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.vramLog"))
+                        .setTooltip(I18n.format("options.angelica.vramLog.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.vramLog = value,
+                            opts -> AngelicaConfig.vramLog)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.teBudgetLog"))
+                        .setTooltip(I18n.format("options.angelica.teBudgetLog.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.teBudgetLog = value,
+                            opts -> AngelicaConfig.teBudgetLog)
+                        .build())
                 .build());
         }
 
@@ -724,6 +867,30 @@ public class SodiumGameOptionPages {
                         .setControl(o -> new SliderControl(o, 256, 1024, 16, ControlValueFormatter.number()))
                         .setImpact(OptionImpact.MEDIUM)
                         .setBinding((opts, value) -> AngelicaConfig.itemRendererCacheSize = value, options -> AngelicaConfig.itemRendererCacheSize)
+                        .build())
+                .build());
+
+        groups.add(OptionGroup.createBuilder()
+                .add(OptionImpl.createBuilder(int.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.renderScale"))
+                        .setTooltip(I18n.format("options.angelica.renderScale.tooltip"))
+                        .setControl(o -> new SliderControl(o, 25, 100, 5, ControlValueFormatter.percentage()))
+                        .setImpact(OptionImpact.HIGH)
+                        .setBinding((opts, value) -> AngelicaConfig.renderScale = value, opts -> AngelicaConfig.renderScale)
+                        .build())
+                .add(OptionImpl.createBuilder(UpscaleFilter.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.upscaleFilter"))
+                        .setTooltip(I18n.format("options.angelica.upscaleFilter.tooltip"))
+                        .setControl(o -> new CyclingControl<>(o, UpscaleFilter.class))
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.upscaleFilter = value, opts -> AngelicaConfig.upscaleFilter)
+                        .build())
+                .add(OptionImpl.createBuilder(int.class, angelicaOpts)
+                        .setName(I18n.format("options.angelica.fsrSharpness"))
+                        .setTooltip(I18n.format("options.angelica.fsrSharpness.tooltip"))
+                        .setControl(o -> new SliderControl(o, 0, 100, 5, ControlValueFormatter.percentage()))
+                        .setImpact(OptionImpact.LOW)
+                        .setBinding((opts, value) -> AngelicaConfig.fsrSharpness = value, opts -> AngelicaConfig.fsrSharpness)
                         .build())
                 .build());
 

@@ -199,6 +199,11 @@ public class RenderTargets {
 		return currentDepthTexture;
 	}
 
+	/** Format of the depthtex1 and depthtex2 copies. For logs/angelica-vram.log. */
+	public DepthBufferFormat getDepthCopyFormat() {
+		return copyDepthFormat();
+	}
+
 	public DepthTexture getDepthTextureNoTranslucents() {
 		return noTranslucents;
 	}

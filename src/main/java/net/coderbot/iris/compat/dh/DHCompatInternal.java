@@ -7,6 +7,8 @@ import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiFrameb
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiGenericObjectShaderProgram;
 import com.seibel.distanthorizons.api.objects.math.DhApiVec3f;
 import com.seibel.distanthorizons.coreapi.DependencyInjection.OverrideInjector;
+import com.gtnewhorizons.angelica.config.AngelicaConfig;
+import com.seibel.distanthorizons.api.objects.DhApiResult;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.gl.framebuffer.GlFramebuffer;
 import com.gtnewhorizons.angelica.glsm.texture.DepthBufferFormat;
@@ -29,6 +31,7 @@ public class DHCompatInternal {
     public static final DHCompatInternal SHADERLESS = new DHCompatInternal(null, false);
     static boolean dhEnabled;
     private static int guiScale = -1;
+    private static boolean texturedLodsDebug = AngelicaConfig.dhTexturedLodsDebug;
     private final DeferredWorldRenderingPipeline pipeline;
     public boolean shouldOverrideShadow;
     public boolean shouldOverride;
@@ -145,17 +148,29 @@ public class DHCompatInternal {
         return DhApi.Delayed.renderProxy.getNearClipPlaneDistanceInBlocks(CapturedRenderingState.INSTANCE.getTickDelta());
     }
 
+    /** GL id of DH's block texture atlas, or 0 when there is none right now. DH can recreate it, so ask every time. */
+    static int getBlockAtlasTextureId() {
+        final DhApiResult<Integer> atlas = DhApi.Delayed.renderProxy.getDhBlockRatioAtlasTextureGlId();
+        return atlas.success ? atlas.payload : 0;
+    }
+
     public static boolean checkFrame() {
+        if (AngelicaConfig.dhTexturedLodsDebug) {
+            DhTextureLog.tick();
+        }
         if (guiScale == -1) {
             guiScale = Minecraft.getMinecraft().gameSettings.guiScale;
         }
 
         if (DhApi.Delayed.configs == null) return dhEnabled;
 
-        if ((dhEnabled != DhApi.Delayed.configs.graphics().renderingEnabled().getValue() || guiScale != Minecraft.getMinecraft().gameSettings.guiScale)
+        if ((dhEnabled != DhApi.Delayed.configs.graphics().renderingEnabled().getValue() || guiScale != Minecraft.getMinecraft().gameSettings.guiScale
+            || texturedLodsDebug != AngelicaConfig.dhTexturedLodsDebug)
             && IrisApi.getInstance().isShaderPackInUse()) {
             guiScale = Minecraft.getMinecraft().gameSettings.guiScale;
             dhEnabled = DhApi.Delayed.configs.graphics().renderingEnabled().getValue();
+            // The texture check tint is baked into the transformed LOD shaders, so a flip needs a rebuild.
+            texturedLodsDebug = AngelicaConfig.dhTexturedLodsDebug;
             try {
                 Iris.reload();
             } catch (IOException e) {

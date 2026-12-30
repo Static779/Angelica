@@ -4,7 +4,6 @@ import com.gtnewhorizon.gtnhlib.bytebuf.MemoryUtilities;
 import com.gtnewhorizon.gtnhlib.bytebuf.Pointer;
 import com.gtnewhorizons.angelica.glsm.DisplayListManager.RecordMode;
 import com.gtnewhorizons.angelica.glsm.ffp.Instancing;
-import com.gtnewhorizons.angelica.glsm.profiling.Tracy;
 import com.gtnewhorizons.angelica.glsm.ffp.ShaderManager;
 import com.gtnewhorizons.angelica.glsm.hooks.GLSMHooks;
 import com.gtnewhorizons.angelica.glsm.recording.CommandRecorder;
@@ -96,7 +95,7 @@ public final class GLSMPrograms {
 
         final boolean caching = isCachingEnabled();
         if (!caching || program != glCtx.activeProgram) {
-            if (Tracy.ENABLED) programSwitches++;
+            programSwitches++;
             glCtx.programGeneration++;
             final int prev = glCtx.activeProgram;
             glCtx.activeProgram = program;
@@ -183,6 +182,17 @@ public final class GLSMPrograms {
     public static void glUniform4(int location, float[] values) { rejectExitCapture(); RENDER_BACKEND.uniform4fv(location, values); }
 
     public static void glLinkProgram(int program) {
+        glLinkProgramFinish(program, glLinkProgramBegin(program));
+    }
+
+    /**
+     * First half of {@link #glLinkProgram}: everything up to and including the raw GL link call, with no status or
+     * uniform-location query, so a driver with parallel shader compile can keep linking in the background. Must be
+     * followed by {@link #glLinkProgramFinish} on the same thread before the program is used.
+     *
+     * @return the uniform defaults glLinkProgramFinish has to write, empty outside OpenGL ES
+     */
+    public static Map<String, int[]> glLinkProgramBegin(int program) {
         rejectExitCapture();
         Map<String, int[]> defaults = Map.of();
         if (RenderSystem.isGLES()) {
@@ -196,8 +206,7 @@ public final class GLSMPrograms {
                 for (int s = 0; s < shaderCount; s++) RENDER_BACKEND.detachShader(program, shaders.get(s));
                 RENDER_BACKEND.linkProgram(program);
                 for (int s = 0; s < shaderCount; s++) RENDER_BACKEND.attachShader(program, shaders.get(s));
-                recordLinkStatus(program);
-                return;
+                return Map.of();
             }
         }
         final int generatedVertexShader = ShaderManager.isEnabled() ? generateVertexShaderIfNeeded(program) : 0;
@@ -209,10 +218,16 @@ public final class GLSMPrograms {
         } finally {
             if (generatedVertexShader != 0) RENDER_BACKEND.detachShader(program, generatedVertexShader);
         }
+        return defaults;
+    }
+
+    /** Second half of {@link #glLinkProgram}: the link status, its warning, and the uniforms set at link time (blocks until the link is done). */
+    public static void glLinkProgramFinish(int program, Map<String, int[]> uniformDefaults) {
+        rejectExitCapture();
         ProvokingVertexEmulation.onProgramLinked();
         final boolean linked = recordLinkStatus(program);
         if (!linked && ShaderManager.isEnabled()) LOGGER.warn("Program {} failed to link: {}", program, RENDER_BACKEND.getProgramInfoLog(program));
-        if (linked && !defaults.isEmpty()) GlesUniformDefaults.write(program, defaults);
+        if (linked && !uniformDefaults.isEmpty()) GlesUniformDefaults.write(program, uniformDefaults);
     }
 
     public static void glProgramParameteri(int program, int pname, int value) {

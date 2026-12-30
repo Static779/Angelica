@@ -9,6 +9,7 @@ import com.gtnewhorizons.angelica.render.CloudRenderer;
 import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import net.coderbot.iris.gl.uniform.UniformHolder;
 import net.coderbot.iris.gl.uniform.UniformUpdateFrequency;
+import net.coderbot.iris.pipeline.ShadowRenderer;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
@@ -65,6 +66,10 @@ public class IrisExclusiveUniforms {
 		uniforms.uniform1i(UniformUpdateFrequency.ONCE, "currentColorSpace", () -> 0);
 		uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "textureFilteringMode", IrisExclusiveUniforms::getTextureFilteringMode);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "thunderStrength", IrisExclusiveUniforms::getThunderStrength);
+		// Changes mid-frame when the shadow pass redraws terrain; ShadowRenderer then calls DeferredWorldRenderingPipeline.onShadowTerrainGenChanged().
+		uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "angelica_shadowTerrainGen", () -> ShadowRenderer.SHADOW_TERRAIN_GEN);
+		// Bumps only with angelica_shadowTerrainGen, so the same mid-frame refresh covers it.
+		uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "angelica_shadowContentGen", () -> ShadowRenderer.SHADOW_CONTENT_GEN);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "currentPlayerHealth", IrisExclusiveUniforms::getCurrentHealth);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "maxPlayerHealth", IrisExclusiveUniforms::getMaxHealth);
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "currentPlayerHunger", IrisExclusiveUniforms::getCurrentHunger);

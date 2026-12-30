@@ -27,13 +27,18 @@ public class MixinFramebuffer implements IRenderTargetExt {
 
     @Unique public int iris$depthTextureId = -1;
 
+    // Shared across all framebuffers so two different Framebuffer objects never report the same version.
+    // Resolution scaling swaps the main framebuffer for a smaller one; Iris only re-attaches its depth
+    // texture when the version changes, so equal versions on the two would leave a stale depth attachment.
+    @Unique private static int iris$nextBufferVersion;
+
     @Shadow public boolean useDepth;
 
 
     @Inject(method = "deleteFramebuffer()V", at = @At(value="INVOKE", target="Lnet/minecraft/client/shader/Framebuffer;unbindFramebuffer()V", shift = At.Shift.AFTER))
     private void iris$onDestroyBuffers(CallbackInfo ci) {
-        iris$depthBufferVersion++;
-        iris$colorBufferVersion++;
+        iris$depthBufferVersion = ++iris$nextBufferVersion;
+        iris$colorBufferVersion = ++iris$nextBufferVersion;
     }
 
     @Override
@@ -68,6 +73,8 @@ public class MixinFramebuffer implements IRenderTargetExt {
     // Uses a depth texture instead of a depth buffer
     @Inject(method = "createFramebuffer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/shader/Framebuffer;framebufferClear()V", shift = At.Shift.BEFORE, ordinal = 1), require = 1)
     private void iris$createDepthTexture(int width, int height, CallbackInfo ci) {
+        iris$depthBufferVersion = ++iris$nextBufferVersion;
+        iris$colorBufferVersion = ++iris$nextBufferVersion;
         if(this.useDepth) {
             this.iris$depthTextureId = GLSMTextures.glGenTextures();
             GLSMTextures.glBindTexture(GL11.GL_TEXTURE_2D, this.iris$depthTextureId);

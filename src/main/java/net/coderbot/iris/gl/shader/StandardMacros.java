@@ -85,6 +85,10 @@ public class StandardMacros {
 		define(standardDefines, "MC_RENDER_QUALITY", "1.0");
 		define(standardDefines, "MC_SHADOW_QUALITY", "1.0");
 		define(standardDefines, "IS_ANGELICA");
+		// Packs can rely on the angelica_shadowTerrainGen uniform
+		define(standardDefines, "ANGELICA_SHADOW_TERRAIN_GEN");
+		// ...and on angelica_shadowContentGen (+1 only on redraws that may draw changed blocks)
+		define(standardDefines, "ANGELICA_SHADOW_CONTENT_GEN");
 		if (AngelicaConfig.defineIsIris) {
 			define(standardDefines, "IS_IRIS");
 			define(standardDefines, "IRIS_VERSION", "11005");

@@ -1,5 +1,6 @@
 package net.coderbot.iris.shaderpack.option;
 
+import com.gtnewhorizons.angelica.api.ShadowTerrainInvalidation;
 import it.unimi.dsi.fastutil.objects.Object2DoubleMap;
 import it.unimi.dsi.fastutil.objects.Object2DoubleOpenHashMap;
 import net.coderbot.iris.Iris;
@@ -171,7 +172,13 @@ public class RealtimeSettings {
 	}
 
 	public boolean applyLive(String name, String value) {
-		return canApplyLive(name, value) && set(name, value);
+		if (!canApplyLive(name, value) || !set(name, value)) {
+			return false;
+		}
+		// Combined build: the shadow pass may reuse cached terrain (and hold redraws for an external listener), which
+		// would keep showing the old setting.
+		ShadowTerrainInvalidation.onShaderSettingChanged();
+		return true;
 	}
 
 	// A compared option is (value at load + uniform) so preprocessor conditions, which read the uniform as 0, keep their load-time result

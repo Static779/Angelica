@@ -15,6 +15,11 @@ public class BlendModeOverride {
 		BlendModeStorage.overrideBlend(this.blendMode);
 	}
 
+	/** True when this override turns blending on, false when it turns it off. */
+	public boolean blends() {
+		return this.blendMode != null;
+	}
+
 	public static void restore() {
 		BlendModeStorage.restoreBlend();
 	}

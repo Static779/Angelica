@@ -46,6 +46,7 @@ public class ShadowRenderTargets {
 	private GlFramebuffer[] terrainColorSrcFb;
 	private GlFramebuffer[] terrainColorCacheFb;
 	private boolean terrainSnapshotValid;
+	private boolean terrainSnapshotSkipped;
 	private final boolean[] hardwareFiltered;
 	private final boolean[] linearFiltered;
 	private final boolean[] mipped;
@@ -110,6 +111,7 @@ public class ShadowRenderTargets {
 
 		fullClearRequired = true;
 		terrainSnapshotValid = false;
+		terrainSnapshotSkipped = false;
 	}
 
 	public void createIfEmpty(int index) {
@@ -197,8 +199,24 @@ public class ShadowRenderTargets {
 		return terrainSnapshotValid;
 	}
 
+	/** Whether the terrain drawn last is gone, as after a resize. Not when it was just not worth copying. */
+	public boolean isTerrainLost() {
+		return !terrainSnapshotValid && !terrainSnapshotSkipped;
+	}
+
 	public void discardTerrainSnapshot() {
 		terrainSnapshotValid = false;
+		terrainSnapshotSkipped = true;
+	}
+
+	/** True once the shadow terrain reuse cache allocated its depth copy. For logs/angelica-vram.log. */
+	public boolean hasTerrainDepthCache() {
+		return terrainDepthCache != null;
+	}
+
+	/** True once the shadow terrain reuse cache allocated a copy of shadowcolor {@code index}. For logs/angelica-vram.log. */
+	public boolean hasTerrainColorCache(int index) {
+		return terrainColorCache != null && index < terrainColorCache.length && terrainColorCache[index] != 0;
 	}
 
 	public void captureTerrainSnapshot() {
@@ -209,6 +227,7 @@ public class ShadowRenderTargets {
 			copyStrategy.copy(terrainColorSrcFb[i], targets[i].getMainTexture(), null, terrainColorCache[i], resolution, resolution);
 		}
 		terrainSnapshotValid = true;
+		terrainSnapshotSkipped = false;
 	}
 
 	public void restoreTerrainSnapshot() {

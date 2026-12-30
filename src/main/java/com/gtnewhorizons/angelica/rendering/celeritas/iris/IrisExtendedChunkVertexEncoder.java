@@ -15,12 +15,14 @@ public final class IrisExtendedChunkVertexEncoder extends IrisChunkVertexEncoder
     private static final int TANGENT_OFFSET = IrisExtendedChunkVertexType.VERTEX_FORMAT.getAttribute("at_tangent").getPointer();
     private static final int NORMAL_OFFSET = IrisExtendedChunkVertexType.VERTEX_FORMAT.getAttribute("iris_Normal").getPointer();
     private static final int MC_ENTITY_OFFSET = IrisExtendedChunkVertexType.VERTEX_FORMAT.getAttribute("mc_Entity").getPointer();
+    public static final int MATERIAL_OVERRIDE_BIT = 1 << 30;
     private static final int MID_BLOCK_OFFSET = IrisExtendedChunkVertexType.VERTEX_FORMAT.getAttribute("at_midBlock").getPointer();
 
     @Override
     public long writePrimitive(long ptr, Material material, Vertex[] vertices, int sectionIndex) {
         final BlockRenderContext ctx = context;
-        final int mcEntity = ((ctx.blockId + 1) << 1) | (ctx.renderType & 1);
+        // bit 0 render type, bits 1-16 block id + 1, bit 30 material override (see ShaderTransformer.replaceMCEntity)
+        final int mcEntity = ((ctx.blockId + 1) << 1) | (ctx.renderType & 1) | (ctx.materialOverride ? MATERIAL_OVERRIDE_BIT : 0);
 
         float uSum = 0;
         float vSum = 0;

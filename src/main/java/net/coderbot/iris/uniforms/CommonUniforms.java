@@ -1,6 +1,7 @@
 package net.coderbot.iris.uniforms;
 
 import com.gtnewhorizons.angelica.glsm.GLSMBlend;
+import com.gtnewhorizons.angelica.rendering.tebake.IconSheet;
 import com.gtnewhorizons.angelica.glsm.GLSMFog;
 import com.gtnewhorizons.angelica.glsm.GLSMTextures;
 import com.gtnewhorizons.angelica.glsm.states.BlendState;
@@ -89,7 +90,8 @@ public final class CommonUniforms {
 			final int glId = GLSMTextures.getBoundTextureForServerState(0);
 
 			final AbstractTexture texture = TextureTracker.INSTANCE.getTexture(glId);
-			if (texture instanceof TextureMap) {
+			// Baked item icons are terrain, and a pack's terrain program may divide by this.
+			if (texture instanceof TextureMap || glId != 0 && glId == IconSheet.texture()) {
 				final TextureInfo info = TextureInfoCache.INSTANCE.getInfo(glId);
 				return scratch2i.set(info.getWidth(), info.getHeight());
 			}
