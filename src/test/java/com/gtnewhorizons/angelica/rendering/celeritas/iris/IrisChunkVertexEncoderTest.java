@@ -1,10 +1,15 @@
 package com.gtnewhorizons.angelica.rendering.celeritas.iris;
 
 import com.gtnewhorizon.gtnhlib.bytebuf.MemoryUtilities;
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
+import net.coderbot.iris.block_rendering.BlockRenderingSettings;
 import net.coderbot.iris.vertices.ExtendedDataHelper;
 import net.coderbot.iris.vertices.NormI8;
 import net.coderbot.iris.vertices.NormalHelper;
 import net.coderbot.iris.vertices.TriView;
+import net.minecraft.block.Block;
 import org.embeddedt.embeddium.impl.render.chunk.compile.sorting.QuadPrimitiveType;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.render.chunk.terrain.material.Material;
@@ -24,6 +29,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
 
 class IrisChunkVertexEncoderTest {
 
@@ -105,6 +111,32 @@ class IrisChunkVertexEncoderTest {
             final int midBlock = ExtendedDataHelper.packMidBlock(2.5f - POSITIONS[i][0], 4.5f - POSITIONS[i][1], 0.5f - POSITIONS[i][2]);
             assertEquals(midBlock | (7 << 24), MemoryUtilities.memGetInt(vertex + offset("at_midBlock")), "midBlock " + i);
         }
+    }
+
+    @Test
+    void iconsCarryTheIdOfTheBlockTheyShowOrLieOn() {
+        final Block glowstone = mock(Block.class), drawer = mock(Block.class);
+        final var matches = new Reference2ObjectOpenHashMap<Block, Int2IntMap>();
+        matches.put(glowstone, new Int2IntOpenHashMap(new int[] {0}, new int[] {10032}));
+        matches.put(drawer, new Int2IntOpenHashMap(new int[] {3}, new int[] {10055}));
+        final var previous = BlockRenderingSettings.INSTANCE.getBlockMetaMatches();
+        BlockRenderingSettings.INSTANCE.setBlockMetaMatches(matches);
+        try {
+            final var encoder = new IrisExtendedChunkVertexEncoder();
+            final BlockRenderContext ctx = context(1, 2, 3, (short) -1, (short) 0, (byte) 0);
+            encoder.prepareToRenderIcon(ctx, glowstone, 0, true);
+            assertEquals((10032 + 1) << 1 | BlockRenderContext.CUBE_ICON, iconEntity(encoder, ctx), "a glowstone cube");
+            encoder.prepareToRenderIcon(ctx, drawer, 3, false);
+            assertEquals((10055 + 1) << 1 | BlockRenderContext.FLAT_ICON, iconEntity(encoder, ctx), "an ingot on a drawer");
+            encoder.prepareToRenderIcon(ctx, mock(Block.class), 0, true);
+            assertEquals(BlockRenderContext.CUBE_ICON, iconEntity(encoder, ctx), "a cube the pack has no id for");
+        } finally {
+            BlockRenderingSettings.INSTANCE.setBlockMetaMatches(previous);
+        }
+    }
+
+    private int iconEntity(ContextAwareChunkVertexEncoder encoder, BlockRenderContext ctx) {
+        return MemoryUtilities.memGetInt(encode(encoder, ctx, ByteBuffer.allocateDirect(IrisExtendedChunkVertexType.STRIDE * 4)) + offset("mc_Entity"));
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.gtnewhorizons.angelica.rendering.tebake;
 
+import net.minecraft.block.Block;
+
 import java.util.Arrays;
 
 /**
@@ -16,12 +18,17 @@ public final class BakedQuads {
     final int[] colors;
     /** Direction the quad faces, as a Forge ordinal. Its light comes from the block on that side. */
     final byte[] sides;
+    /** The block a quad belongs to the icon of, or null where the icon is flat. See {@link BakedIcon#block()}. */
+    final Block[] blocks;
+    final int[] metas;
     private int count;
 
     BakedQuads(int capacity) {
         vertices = new float[capacity * FLOATS_PER_QUAD];
         colors = new int[capacity];
         sides = new byte[capacity];
+        blocks = new Block[capacity];
+        metas = new int[capacity];
     }
 
     public int count() {
@@ -47,10 +54,20 @@ public final class BakedQuads {
         return sides[quad];
     }
 
+    public Block block(int quad) {
+        return blocks[quad];
+    }
+
+    public int meta(int quad) {
+        return metas[quad];
+    }
+
     /** Adds the quad whose twenty floats were just written at {@link #cursor()}. */
-    void commit(int abgr, int side) {
+    void commit(int abgr, int side, Block block, int meta) {
         colors[count] = abgr;
         sides[count] = (byte) side;
+        blocks[count] = block;
+        metas[count] = meta;
         count++;
     }
 
@@ -63,7 +80,7 @@ public final class BakedQuads {
         if (this == o) return true;
         if (!(o instanceof BakedQuads other) || count != other.count) return false;
         for (int i = 0; i < count; i++) {
-            if (colors[i] != other.colors[i] || sides[i] != other.sides[i]) return false;
+            if (colors[i] != other.colors[i] || sides[i] != other.sides[i] || blocks[i] != other.blocks[i] || metas[i] != other.metas[i]) return false;
         }
         for (int i = 0; i < count * FLOATS_PER_QUAD; i++) {
             if (Float.floatToIntBits(vertices[i]) != Float.floatToIntBits(other.vertices[i])) return false;

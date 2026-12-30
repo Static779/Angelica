@@ -1,6 +1,12 @@
 package com.gtnewhorizons.angelica.rendering.celeritas.iris;
 
 public class BlockRenderContext {
+    /**
+     * Render types of quads in the baked item pass, read by EntityPatcher.patchBakedItemIds. A cube's block id is
+     * that of the block it shows, a flat icon's is that of the block it is drawn on.
+     */
+    public static final short FLAT_ICON = 0, CUBE_ICON = 1;
+
     public int localPosX, localPosY, localPosZ;
     public short blockId = -1;
     public short renderType = -1;

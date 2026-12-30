@@ -337,6 +337,10 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 				.map(terrainSubmit).orElse(celeritasTerrainFuture);
 			final CompletableFuture<Map<PatchShaderType, String>> celeritasTerrainCutoutFuture = terrainCutoutOverride
 				.map(terrainSubmit).orElse(celeritasTerrainFuture);
+			// Baked item icons go through the program live ones get, so that a pack can't tell them apart
+			final Optional<ProgramSource> itemsSource = resolver.resolve(ProgramId.Block);
+			final Supplier<CompletableFuture<Map<PatchShaderType, String>>> itemsTransform = () -> submitBakedItemsTransform(itemsSource.orElseThrow(), terrainVertexType);
+			final CompletableFuture<Map<PatchShaderType, String>> bakedItemsFuture = AngelicaConfig.bakeStorageIcons && itemsSource.isPresent() ? itemsTransform.get() : null;
 			final CompletableFuture<Map<PatchShaderType, String>> celeritasTranslucentFuture = translucentSource.map(terrainSubmit).orElse(null);
 			final CompletableFuture<Map<PatchShaderType, String>> celeritasShadowFuture = shadowSource.map(terrainSubmit).orElse(null);
 			final CompletableFuture<Map<PatchShaderType, String>> celeritasShadowSolidFuture = shadowSolidOverride
@@ -747,7 +751,7 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 				celeritasTerrainSolidFuture, celeritasTerrainCutoutFuture, celeritasTranslucentFuture,
 				celeritasShadowSolidFuture, celeritasShadowCutoutFuture, celeritasShadowTranslucentFuture,
 				renderTargets, flippedAfterPrepare, flippedAfterTranslucent,
-				celeritasShadowFb);
+				celeritasShadowFb, itemsSource, bakedItemsFuture != null ? () -> bakedItemsFuture : itemsTransform);
 
 			this.dhCompat = new DHCompat(this, shadowDirectives.isDhShadowEnabled().orElse(false));
 
@@ -2941,6 +2945,11 @@ public class DeferredWorldRenderingPipeline implements WorldRenderingPipeline, R
 		final VertexFetchMode fetchMode = VertexFetchMode.select(vertexType.getLayout());
 		final boolean chunkFade = ClientProxy.options().quality.chunkFadeInDuration > 0 && !source.getName().startsWith("shadow");
 		return Iris.ShaderTransformExecutor.submitTracked(() -> TransformPatcher.patchCeleritasTerrain(source.getVertexSource().orElse(null), source.getGeometrySource().orElse(null), source.getFragmentSource().orElse(null), vertexType, fetchMode, chunkFade));
+	}
+
+	private static CompletableFuture<Map<PatchShaderType, String>> submitBakedItemsTransform(ProgramSource source, ChunkVertexType vertexType) {
+		final VertexFetchMode fetchMode = VertexFetchMode.select(vertexType.getLayout());
+		return Iris.ShaderTransformExecutor.submitTracked(() -> TransformPatcher.patchBakedItems(source.getVertexSource().orElse(null), source.getGeometrySource().orElse(null), source.getFragmentSource().orElse(null), vertexType, fetchMode));
 	}
 
 	private static Int2ObjectArrayMap<CompletableFuture<String>> submitSetupComputeTransforms(ComputeSource[] compute,

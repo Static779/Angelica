@@ -224,7 +224,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
                                         sectionBuilt = new ArrayList<>();
                                         sectionBuiltResults = new IntArrayList();
                                     }
-                                    final int result = meshBaked(baked, x, y, z, region, buffers, buildContext);
+                                    final int result = meshBaked(baked, block, meta, x, y, z, region, buffers, buildContext);
                                     sectionBuilt.add(baked);
                                     sectionBuiltResults.add(result);
                                     if ((result & BakeSnapshot.COMPLETE) != 0 && baked.angelica$leavesList()) {
@@ -598,7 +598,7 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
      *
      * @return the section result: which parts are in the mesh
      */
-    private static int meshBaked(BakedTileEntity baked, int x, int y, int z, IBlockAccess region, ChunkBuildBuffers buffers, AngelicaChunkBuildContext buildContext) {
+    private static int meshBaked(BakedTileEntity baked, Block block, int meta, int x, int y, int z, IBlockAccess region, ChunkBuildBuffers buffers, AngelicaChunkBuildContext buildContext) {
         if (!TeBaking.bakesStorage()) return 0;
         final BakeSnapshot snapshot = baked.angelica$snapshot();
         if (snapshot == null || snapshot.epoch() != TeBaking.epoch()) {
@@ -608,9 +608,9 @@ public abstract class AngelicaChunkBuilderMeshingTask extends ChunkBuilderTask<C
         final BakedQuads quads = snapshot.quads();
         if (quads.count() > 0) {
             final BlockRenderContext context = buildContext.getBlockRenderContext();
-            // No material of its own: a shader pack must not treat an ingot's picture as the drawer's wood.
+            // The ids a shader pack sees are set quad by quad
             context.set(x & 15, y & 15, z & 15, (short) -1, ExtendedDataHelper.BLOCK_RENDER_TYPE, (byte) 0);
-            buildContext.pushBaked(quads, region, buffers);
+            buildContext.pushBaked(quads, block, meta, region, buffers);
             context.reset();
             TeBaking.quadsMeshed.addAndGet(quads.count());
         }

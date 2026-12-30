@@ -22,7 +22,7 @@ class CeleritasTerrainPipelineTest {
         final CeleritasTerrainPipeline pipeline = new CeleritasTerrainPipeline(null, null, null, null, null,
             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(shadow),
             null, null, null, null, null, null,
-            null, ImmutableSet.of(), ImmutableSet.of(), null);
+            null, ImmutableSet.of(), ImmutableSet.of(), null, Optional.empty(), () -> null);
 
         assertSame(packBlend, pipeline.getPassInfo(IrisTerrainPass.SHADOW_TRANSLUCENT).blendModeOverride());
     }

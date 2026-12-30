@@ -66,7 +66,8 @@ class IrisCeleritasChunkProgramOverridesTest {
 
         overrides.getProgramOverride(solid, null);
 
-        assertEquals(IrisTerrainPass.VALUES.length, programs().size());
+        // All but the one for baked icons, which waits until icons are baked
+        assertEquals(IrisTerrainPass.VALUES.length - 1, programs().size());
     }
 
     @Test

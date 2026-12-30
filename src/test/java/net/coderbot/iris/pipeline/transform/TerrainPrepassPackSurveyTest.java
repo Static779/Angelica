@@ -102,7 +102,36 @@ class TerrainPrepassPackSurveyTest {
             .filter(Optional::isPresent).findFirst().orElse(Optional.empty());
         layer(name, "solid", programs.getGbuffersTerrainSolid().isPresent() ? programs.getGbuffersTerrainSolid() : terrain, out, report);
         layer(name, "cutout", programs.getGbuffersTerrainCutout().isPresent() ? programs.getGbuffersTerrainCutout() : terrain, out, report);
+        bakedItems(name, new net.coderbot.iris.shaderpack.ProgramFallbackResolver(programs).resolve(net.coderbot.iris.shaderpack.loading.ProgramId.Block), report);
         return pack;
+    }
+
+    /** The pack's block entity program drawing baked item icons has to compile and link in every terrain vertex format. */
+    private static void bakedItems(String name, Optional<ProgramSource> source, List<String> report) {
+        if (source.isEmpty()) {
+            report.add(name + "|items|NO PROGRAM|");
+            return;
+        }
+        final ProgramSource program = source.get();
+        for (final VertexFetchMode mode : new VertexFetchMode[] {VertexFetchMode.ATTRIBUTES, VertexFetchMode.PULLED}) {
+            String result;
+            try {
+                final Map<PatchShaderType, String> patched = TransformPatcher.patchBakedItems(program.getVertexSource().orElse(null), program.getGeometrySource().orElse(null),
+                    program.getFragmentSource().orElse(null), mode == VertexFetchMode.PULLED ? new com.gtnewhorizons.angelica.rendering.celeritas.iris.IrisQuadRelativeChunkVertexType()
+                        : new com.gtnewhorizons.angelica.rendering.celeritas.iris.IrisExtendedChunkVertexType(), mode);
+                final boolean reads = program.getFragmentSource().orElse("").contains("currentRenderedItemId");
+                final List<net.coderbot.iris.gl.shader.GlShader> shaders = new ArrayList<>();
+                patched.forEach((type, text) -> {
+                    if (text != null && type != PatchShaderType.COMPUTE) shaders.add(new net.coderbot.iris.gl.shader.GlShader(type.glShaderType, name + "_items", text));
+                });
+                final int linked = net.coderbot.iris.gl.shader.ProgramCreator.create(name + "_items", shaders.toArray(new net.coderbot.iris.gl.shader.GlShader[0]));
+                com.gtnewhorizons.angelica.glsm.GLSMPrograms.glDeleteProgram(linked);
+                result = "LINKED" + (reads ? " (mentions the item id)" : "");
+            } catch (RuntimeException e) {
+                result = "FAILED " + e;
+            }
+            report.add(name + "|items " + mode + "|" + result + "|" + program.getName());
+        }
     }
 
     /** ShaderPack.getProgramSet without the running world it asks for. */

@@ -167,6 +167,11 @@ public class TransformPatcher {
         return transform(vertex, geometry, null, null, fragment, new CeleritasTerrainParameters(Patch.CELERITAS_TERRAIN, vertexType, vertexFetchMode, chunkFade));
     }
 
+    /** A pack's block entity program, reading item icons from the chunk mesh instead of one draw at a time. */
+    public static Map<PatchShaderType, String> patchBakedItems(String vertex, String geometry, String fragment, ChunkVertexType vertexType, VertexFetchMode vertexFetchMode) {
+        return transform(vertex, geometry, null, null, fragment, new CeleritasTerrainParameters(Patch.CELERITAS_TERRAIN, vertexType, vertexFetchMode, false, true, geometry != null));
+    }
+
     public static Map<PatchShaderType, String> patchComposite(String vertex, String geometry, String fragment) {
         return patchComposite(vertex, geometry, null, null, fragment, TextureStage.COMPOSITE_AND_FINAL, null);
     }

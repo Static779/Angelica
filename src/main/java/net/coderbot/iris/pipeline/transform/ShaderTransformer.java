@@ -646,7 +646,16 @@ public class ShaderTransformer {
                 if (!quadRelative && terrain.vertexFetchMode.isPulled()) {
                     throw new UnsupportedOperationException("Shader pack terrain can only pull " + IrisQuadRelativeChunkVertexType.class.getSimpleName() + ", not " + terrain.vertexType);
                 }
-                if (quadRelative && parameters.type == ShaderType.VERTEX) {
+                final boolean vertexStage = parameters.type == ShaderType.VERTEX;
+                if (terrain.bakedItems && vertexStage) {
+                    // What a tile entity's own draw has here: nothing of the terrain
+                    replaceInput(transformer, "at_midBlock", "vec4(0.0)", "vec4");
+                    replaceInput(transformer, "mc_Entity", "ivec3(-1, -1, 0)", "ivec3");
+                    // Other names, because the mesh brings attributes with these
+                    transformer.rename("at_midBlock", "iris_PackMidBlock");
+                    transformer.rename("mc_Entity", "iris_PackEntity");
+                }
+                if (quadRelative && vertexStage) {
                     final Set<String> inputs = new HashSet<>(vertexInputs(transformer).keySet());
                     inputs.add("gl_Normal");
                     inputs.add("gl_MultiTexCoord3");
@@ -658,7 +667,7 @@ public class ShaderTransformer {
                 CeleritasTransformer.transform(transformer, parameters, versionInt);
                 if (!quadRelative) {
                     replaceMidTexCoord(transformer, IrisExtendedChunkVertexType.MID_TEX_SCALE);
-                    replaceMCEntity(transformer, parameters);
+                    if (!terrain.bakedItems) replaceMCEntity(transformer, parameters);
                 }
                 applyIntelHd4000Workaround(transformer);
                 break;

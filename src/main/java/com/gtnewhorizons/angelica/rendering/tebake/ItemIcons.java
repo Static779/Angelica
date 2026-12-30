@@ -169,7 +169,7 @@ final class ItemIcons {
             final String problem = addLayer(sides, icon, false, tint);
             if (problem != null) return BakedIcon.refused(problem);
         }
-        return BakedIcon.cube(sides.toArray(new BakedIcon.Layer[0]));
+        return BakedIcon.cube(block, stack.getItemDamage(), sides.toArray(new BakedIcon.Layer[0]));
     }
 
     /**

@@ -20,6 +20,7 @@ import lombok.Getter;
 import net.coderbot.iris.block_rendering.BlockRenderingSettings;
 import net.coderbot.iris.vertices.ExtendedDataHelper;
 import net.irisshaders.iris.api.v0.IrisApi;
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -270,8 +271,10 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
      * Adds the finished quads of a tile entity at the block {@link #blockRenderContext} is set to. The light is that of
      * the block in front of each quad, as the renderers they come from use. A quad right against a solid block is left
      * out; the front of a half drawer is not, since half a block of air is left to look through.
+     *
+     * @param host the tile entity's own block, whose id a shader pack sees on flat icons
      */
-    public void pushBaked(BakedQuads quads, IBlockAccess world, ChunkBuildBuffers buffers) {
+    public void pushBaked(BakedQuads quads, Block host, int hostMeta, IBlockAccess world, ChunkBuildBuffers buffers) {
         final boolean hasDynamicLights = chunkLightSources != null && !chunkLightSources.isEmpty();
         final int blockX = blockRenderContext.localPosX, blockY = blockRenderContext.localPosY, blockZ = blockRenderContext.localPosZ;
         final float[] from = quads.vertices();
@@ -315,7 +318,10 @@ public class AngelicaChunkBuildContext extends ChunkBuildContext {
             }
             final Material material = AngelicaRenderPassConfiguration.ITEMS_MATERIAL;
             final var builder = buffers.get(material);
-            if (builder.getEncoder() instanceof ContextAwareChunkVertexEncoder iris) iris.setContext(blockRenderContext);
+            if (builder.getEncoder() instanceof ContextAwareChunkVertexEncoder iris) {
+                final Block shown = quads.block(quad);
+                iris.prepareToRenderIcon(blockRenderContext, shown != null ? shown : host, shown != null ? quads.meta(quad) : hostMeta, shown != null);
+            }
             builder.getVertexBuffer(QuadUtil.findNormalFace(normal)).push(vertices, material);
         }
     }

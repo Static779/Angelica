@@ -12,6 +12,8 @@ class CeleritasTransformer {
     public static void transform(Transformer transformer, Parameters parameters, int glslVersion) {
         // Always core profile — minimum GLSL version is 330 (see ShaderTransformer.getStageMinimumVersion)
         CommonTransformer.transform(transformer, parameters, true, glslVersion);
+        // Before the vertex stage's own prologue is added, which has to run first
+        if (((CeleritasTerrainParameters) parameters).bakedItems) EntityPatcher.patchBakedItemIds(transformer, (CeleritasTerrainParameters) parameters);
 
         switch (parameters.type) {
             case FRAGMENT:
@@ -33,7 +35,8 @@ class CeleritasTransformer {
             transformer.injectVariable("uniform vec4 iris_ChunkFade[64];");
             transformer.injectVariable("float mc_chunkFade;");
         } else if (readsFade) {
-            transformer.injectVariable("const float mc_chunkFade = 1.0;");
+            // Icons go by what the pack sees on live ones, see AttributeTransformer
+            transformer.injectVariable("const float mc_chunkFade = " + (((CeleritasTerrainParameters) parameters).bakedItems ? "-1.0;" : "1.0;"));
         }
         transformer.injectVariable("uniform vec3 u_RegionOffset;");
         transformer.injectVariable("vec4 iris_LightTexCoord;");

@@ -30,12 +30,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 
 public class CeleritasTerrainPipeline {
     private final EnumMap<IrisTerrainPass, PassInfo> passInfoMap = new EnumMap<>(IrisTerrainPass.class);
 
     @Getter
     private final CustomUniforms customUniforms;
+
+    private final Optional<ProgramSource> itemsSource;
+    /** Taken once, when the baked item program is first built. Most players never bake icons. */
+    private @Nullable Supplier<CompletableFuture<Map<PatchShaderType, String>>> itemsTransform;
 
     private final IntFunction<ProgramSamplers> createTerrainSamplers;
     private final IntFunction<ProgramSamplers> createShadowSamplers;
@@ -85,7 +90,9 @@ public class CeleritasTerrainPipeline {
             RenderTargets renderTargets,
             ImmutableSet<Integer> flippedAfterPrepare,
             ImmutableSet<Integer> flippedAfterTranslucent,
-            @Nullable GlFramebuffer shadowFramebuffer
+            @Nullable GlFramebuffer shadowFramebuffer,
+            Optional<ProgramSource> itemsSource,
+            Supplier<CompletableFuture<Map<PatchShaderType, String>>> itemsTransform
     ) {
         this.customUniforms = customUniforms;
         this.createTerrainSamplers = createTerrainSamplers;
@@ -98,6 +105,7 @@ public class CeleritasTerrainPipeline {
         gbufferProgramSource.put(IrisTerrainPass.GBUFFER_SOLID, terrainSolidSource);
         gbufferProgramSource.put(IrisTerrainPass.GBUFFER_CUTOUT, terrainCutoutSource);
         gbufferProgramSource.put(IrisTerrainPass.GBUFFER_TRANSLUCENT, translucentSource);
+        gbufferProgramSource.put(IrisTerrainPass.GBUFFER_ITEMS, itemsSource);
         gbufferProgramSource.put(IrisTerrainPass.SHADOW, shadowSolidSource);
         gbufferProgramSource.put(IrisTerrainPass.SHADOW_CUTOUT, shadowCutoutSource);
         gbufferProgramSource.put(IrisTerrainPass.SHADOW_TRANSLUCENT, shadowTranslucentSource);
@@ -138,6 +146,9 @@ public class CeleritasTerrainPipeline {
             }
         }
 
+        this.itemsSource = itemsSource;
+        this.itemsTransform = itemsTransform;
+
         // Process and apply shader sources
         processShaderFuture(terrainSolidFuture, terrainSolidSource, passInfoMap.get(IrisTerrainPass.GBUFFER_SOLID));
         processShaderFuture(terrainCutoutFuture, terrainCutoutSource, passInfoMap.get(IrisTerrainPass.GBUFFER_CUTOUT));
@@ -169,6 +180,11 @@ public class CeleritasTerrainPipeline {
     }
 
     public PassInfo getPassInfo(IrisTerrainPass pass) {
+        if (pass == IrisTerrainPass.GBUFFER_ITEMS && itemsTransform != null) {
+            final var transform = itemsTransform;
+            itemsTransform = null;
+            if (itemsSource.isPresent()) processShaderFuture(transform.get(), itemsSource, passInfoMap.get(pass));
+        }
         return passInfoMap.get(pass);
     }
 

@@ -233,6 +233,42 @@ class AttributeTransformerLinkGLTest {
         }
     }
 
+    /** A block entity program, as packs write one, drawing icons from the chunk mesh. */
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("terrainFetchModes")
+    void bakedItemsLinkWithTheirIdsPerVertex(ChunkVertexType vertexType, VertexFetchMode mode) {
+        assumeTrue(mode != VertexFetchMode.PULLED_STORAGE || GLStateManager.capabilities.OpenGL43, "storage pulling needs GL 4.3");
+        final String vertex = """
+            #version 120
+            attribute vec4 mc_Entity;
+            attribute vec3 at_midBlock;
+            uniform int blockEntityId;
+            varying vec4 color;
+            void main() {
+                color = gl_Color * float(blockEntityId) + vec4(mc_Entity.x, at_midBlock);
+                gl_Position = ftransform();
+            }
+            """;
+        final String fragment = """
+            #version 120
+            uniform int blockEntityId, currentRenderedItemId;
+            uniform int entityId;
+            varying vec4 color;
+            void main() {
+                gl_FragData[0] = color * float(blockEntityId + currentRenderedItemId + entityId);
+            }
+            """;
+        final Map<PatchShaderType, String> result = TransformPatcher.patchBakedItems(vertex, null, fragment, vertexType, mode);
+        final int program = link("bakedItems" + mode, result);
+        try {
+            for (String id : new String[] {"blockEntityId", "currentRenderedItemId", "entityId"}) {
+                assertEquals(-1, GLSMPrograms.glGetUniformLocation(program, id), () -> id + " must come from the mesh\n" + result.get(PatchShaderType.FRAGMENT));
+            }
+        } finally {
+            GLSMPrograms.glDeleteProgram(program);
+        }
+    }
+
     @ParameterizedTest(name = "{1}")
     @MethodSource("voxelizerFetchModes")
     void voxelizerComputeCompiles(ChunkVertexType vertexType, VertexFetchMode mode) {

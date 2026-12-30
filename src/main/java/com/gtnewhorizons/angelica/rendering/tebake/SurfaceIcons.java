@@ -78,11 +78,11 @@ final class SurfaceIcons {
         final float[] uv = icon.sheetUv();
         for (int i = 0; i < quadsFor(icon); i++) {
             final int color = icon.cube() ? abgr(0xFFFFFF, BakedIcon.CUBE_SHADE[i]) : 0xFFFFFFFF;
-            addQuad(out, uv, i * 4, color, icon.cube() ? CUBE[i] : FLAT, place, side);
+            addQuad(out, uv, i * 4, color, icon, icon.cube() ? CUBE[i] : FLAT, place, side);
         }
     }
 
-    private static void addQuad(BakedQuads out, float[] uv, int picture, int abgr, float[][] corners, Matrix4f place, int side) {
+    private static void addQuad(BakedQuads out, float[] uv, int picture, int abgr, BakedIcon icon, float[][] corners, Matrix4f place, int side) {
         final Vector3f[] p = new Vector3f[4];
         for (int i = 0; i < 4; i++) p[i] = place.transformPosition(corners[i][0], corners[i][1], 0, new Vector3f());
         final Vector3f normal = new Vector3f(p[1]).sub(p[0]).cross(new Vector3f(p[2]).sub(p[0]));
@@ -97,7 +97,7 @@ final class SurfaceIcons {
             out.vertices[at++] = uv[picture + (corners[c][2] == 0 ? 0 : 2)];
             out.vertices[at++] = uv[picture + (corners[c][3] == 0 ? 1 : 3)];
         }
-        out.commit(abgr, side);
+        out.commit(abgr, side, icon.block(), icon.meta());
     }
 
     static int abgr(int rgb, float shade) {

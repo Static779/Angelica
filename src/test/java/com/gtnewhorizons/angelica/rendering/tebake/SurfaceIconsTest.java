@@ -1,5 +1,6 @@
 package com.gtnewhorizons.angelica.rendering.tebake;
 
+import com.gtnewhorizons.angelica.glsm.testutil.Reflect;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,22 @@ class SurfaceIconsTest {
         final BakedQuads out = new BakedQuads(1);
         SurfaceIcons.add(out, BakedIcon.flat().placed(new float[] {.1f, .2f, .3f, .4f}), place, side);
         return out;
+    }
+
+    private static BakedQuads quadOf(net.minecraft.block.Block block, int meta) {
+        final BakedQuads out = new BakedQuads(1);
+        out.commit(-1, 3, block, meta);
+        return out;
+    }
+
+    /** Two blocks can have the same picture and still be lit differently by a shader pack. */
+    @Test
+    void sameLookingIconsOfDifferentBlocksAreNotTheSame() {
+        final net.minecraft.block.Block a = Reflect.allocate(net.minecraft.block.Block.class), b = Reflect.allocate(net.minecraft.block.Block.class);
+        assertEquals(quadOf(a, 2), quadOf(a, 2));
+        assertNotEquals(quadOf(a, 2), quadOf(b, 2));
+        assertNotEquals(quadOf(a, 2), quadOf(a, 3));
+        assertNotEquals(quadOf(a, 0), quadOf(null, 0));
     }
 
     private static float[] box(BakedQuads q) {

@@ -87,6 +87,8 @@ import com.gtnewhorizons.angelica.rendering.translucency.TranslucentLayer;
 import net.coderbot.iris.Iris;
 import net.coderbot.iris.layer.GbufferPrograms;
 import net.coderbot.iris.pipeline.ShadowRenderer;
+import net.coderbot.iris.pipeline.WorldRenderingPhase;
+import net.coderbot.iris.pipeline.WorldRenderingPipeline;
 
 public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, AngelicaRenderSectionManager, BlockRenderLayer, TileEntity, CeleritasWorldRenderer.TileEntityRenderContext> implements IDynamicLightWorldRenderer {
     private static final Logger LOGGER = LogManager.getLogger("Angelica");
@@ -473,7 +475,14 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<WorldClient, Ang
                 if (items && renderSectionManager.isInShadowPass()) continue;
                 final boolean timed = items && TeBudgetLog.active;
                 if (timed) TeBudgetLog.phaseBegin(TeBudgetLog.PH_BAKED_ICONS);
-                this.renderSectionManager.renderLayer(matrices, pass, occlusionCamera, realCamera);
+                final WorldRenderingPipeline pipeline = items ? Iris.getPipelineManager().getPipelineNullable() : null;
+                final WorldRenderingPhase phase = pipeline != null ? pipeline.getPhase() : null;
+                if (pipeline != null) pipeline.setPhase(WorldRenderingPhase.BLOCK_ENTITIES);
+                try {
+                    this.renderSectionManager.renderLayer(matrices, pass, occlusionCamera, realCamera);
+                } finally {
+                    if (pipeline != null) pipeline.setPhase(phase);
+                }
                 if (timed) TeBudgetLog.phaseEnd(TeBudgetLog.PH_BAKED_ICONS);
             }
         }

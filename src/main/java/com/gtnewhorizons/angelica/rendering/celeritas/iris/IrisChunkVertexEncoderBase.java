@@ -43,6 +43,14 @@ abstract class IrisChunkVertexEncoderBase implements ContextAwareChunkVertexEnco
     }
 
     @Override
+    public final void prepareToRenderIcon(BlockRenderContext ctx, Block block, int metadata, boolean cube) {
+        this.context = ctx;
+        ctx.blockId = (short) lookup(block, metadata);
+        ctx.renderType = cube ? BlockRenderContext.CUBE_ICON : BlockRenderContext.FLAT_ICON;
+        ctx.materialOverride = false;
+    }
+
+    @Override
     public final void finishRenderingBlock() {
         if (context != null) {
             context.reset();
